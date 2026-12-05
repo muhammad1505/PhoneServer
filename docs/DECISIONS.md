@@ -2,7 +2,7 @@
 
 Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 
-## M14 (saat ini): Pemberitahuan adaptif dan pemulihan koneksi (1.1.6)
+## M14 (saat ini): Pemberitahuan adaptif, pengaturan portabel, dan pemulihan koneksi (1.1.7)
 
 - **Satu banner untuk dua peringatan.** Catatan quick tunnel tidak lagi berdiri sendiri. Saat
   berbagi lewat data seluler dan mode quick tunnel aktif, kedua pesan bergiliran di banner yang

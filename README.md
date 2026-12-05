@@ -72,7 +72,7 @@ export POCKETSHARE_KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-`versionCode` dan `versionName` otomatis dari variabel `POCKETSHARE_VERSION_CODE` dan `POCKETSHARE_VERSION_NAME`; tanpa keduanya digunakan `10106` dan `1.1.6`.
+`versionCode` dan `versionName` otomatis dari variabel `POCKETSHARE_VERSION_CODE` dan `POCKETSHARE_VERSION_NAME`; tanpa keduanya digunakan `10107` dan `1.1.7`.
 
 ## Keamanan
 
@@ -89,7 +89,7 @@ export POCKETSHARE_KEY_PASSWORD=...
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — catatan keputusan arsitektur.
 - [`docs/TEST_MATRIX.md`](docs/TEST_MATRIX.md) — matriks uji manual.
 - [`SECURITY.md`](SECURITY.md) — pelaporan kerentanan.
-- [`PRIVACY.md`](PRIVACY.md) — privasi, tidak ada data dikumpulkan, dan model ancaman (TLS berakhir di Cloudflare, tanpa E2EE di 1.1.6).
+- [`PRIVACY.md`](PRIVACY.md) — privasi, tidak ada data dikumpulkan, dan model ancaman (TLS berakhir di Cloudflare, tanpa E2EE di 1.1.7).
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — notis lisensi pihak ketiga.
 
 ## Lisensi

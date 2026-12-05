@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "1.1.7",
+      "date": "2026-12-05",
+      "title": "Your named tunnel travels with your settings",
+      "title_id": "Named tunnel ikut bersama pengaturan Anda",
+      "highlights": [
+        "Settings export now includes the named-tunnel token, so importing on a new phone restores the same tunnel without typing the token again.",
+        "Import re-encrypts that token with the new phone's Keystore, and an older export file still imports without touching any token already stored on the phone.",
+        "The export file keeps the token in plain text, so the save message now warns you to treat the file as private."
+      ],
+      "highlights_id": [
+        "Ekspor pengaturan kini menyertakan token named tunnel, jadi impor di ponsel baru memulihkan tunnel yang sama tanpa mengetik ulang token.",
+        "Impor mengenkripsi ulang token itu dengan Keystore ponsel baru, dan file ekspor versi lama tetap bisa diimpor tanpa mengubah token yang sudah tersimpan di ponsel.",
+        "File ekspor menyimpan token dalam teks biasa, jadi pesan setelah menyimpan kini mengingatkan agar file dijaga kerahasiaannya."
+      ]
+    },
+    {
       "version": "1.1.6",
       "date": "2026-11-26",
       "title": "Flexible notices and sturdier connections",
