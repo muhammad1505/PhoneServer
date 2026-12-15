@@ -14,7 +14,7 @@ Instruksi ini berlaku untuk semua agent yang bekerja di repo ini. Baca juga
   `:tunnel` (supervisi `cloudflared`, backoff, parser log).
 - Package `dev.pocketshare`, JDK 17, compileSdk/targetSdk 36, minSdk 26.
 - Versi aplikasi ada di `app/build.gradle.kts` (`versionCode`, `versionName`).
-  Nilai default saat ini `10107` / `1.1.7`; CI menurunkannya dari tag, jadi
+  Nilai default saat ini `10108` / `1.1.8`; CI menurunkannya dari tag, jadi
   default lokal wajib ikut dinaikkan saat rilis.
 - Changelog aplikasi ada di `app/src/main/assets/changelog.json`, bukan di
   `README.md`, dan dibaca About screen.

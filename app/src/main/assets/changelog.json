@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "1.1.8",
+      "date": "2026-12-15",
+      "title": "Share offline with your own hotspot",
+      "title_id": "Berbagi offline dengan hotspot sendiri",
+      "highlights": [
+        "New Offline (local network) mode shares files without internet or an account: start sharing and open the local link or QR code on another device on the same Wi-Fi or hotspot.",
+        "In Offline mode the phone now creates its own Wi-Fi hotspot so the other device can join directly. The hotspot name and password appear on the home screen, and the hotspot turns off when sharing stops.",
+        "Automatic hotspot can be turned off in Settings when you prefer to share over an existing Wi-Fi network. If the hotspot cannot start, sharing falls back to the current network with a clear warning.",
+        "Settings export now includes the hotspot setting. Starting the hotspot asks for the nearby Wi-Fi permission (location on Android 8–12)."
+      ],
+      "highlights_id": [
+        "Mode Offline (jaringan lokal) baru membagikan file tanpa internet atau akun: mulai berbagi lalu buka tautan lokal atau kode QR di perangkat lain pada Wi-Fi atau hotspot yang sama.",
+        "Di mode Offline, ponsel kini membuat hotspot Wi-Fi sendiri agar perangkat lain bisa langsung tersambung. Nama dan kata sandi hotspot tampil di beranda, dan hotspot mati saat berbagi berhenti.",
+        "Hotspot otomatis bisa dimatikan di Pengaturan bila Anda ingin berbagi lewat Wi-Fi yang sudah ada. Jika hotspot tidak dapat dimulai, berbagi memakai jaringan saat ini dengan peringatan yang jelas.",
+        "Ekspor pengaturan kini menyertakan pengaturan hotspot. Menyalakan hotspot meminta izin Wi-Fi sekitar (lokasi di Android 8–12)."
+      ]
+    },
+    {
       "version": "1.1.7",
       "date": "2026-12-05",
       "title": "Your named tunnel travels with your settings",
