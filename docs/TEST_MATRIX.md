@@ -56,7 +56,8 @@ Perangkat agresif: Xiaomi HyperOS, Oppo ColorOS, Samsung OneUI.
 | T34| Quick tunnel + data seluler aktif             | Seluler                   | Satu banner bergantian; kedua pesan terbaca; marquee berjalan |
 | T35| Wi-Fi ↔ seluler saat named tunnel berjalan    | Handover                  | URL tetap; status tidak merah; probe pulih < 1 menit |
 | T36| Named tunnel `/ready` gagal > 2 menit         | Wi-Fi stabil              | Connector restart otomatis; hostname sama; sesi tetap hidup |
-| T37| Mode Offline + hotspot otomatis: mulai berbagi, HP lain sambung ke hotspot ponsel lalu buka link/QR | Dua perangkat | Hotspot aktif; SSID dan kata sandi tampil di Home; link terbuka di penerima; hotspot mati saat berbagi berhenti; tanpa izin Wi-Fi muncul pesan jelas |
+| T37| Mode Offline + hotspot otomatis: mulai berbagi, HP lain pindai QR Wi-Fi hotspot lalu buka link/QR | Dua perangkat | Hotspot aktif; QR Wi-Fi dan SSID tampil di Home; HP lain tersambung otomatis lewat kamera; kata sandi tersembunyi dan tombol intip menampilkan/menyembunyikannya; link terbuka di penerima; hotspot mati saat berbagi berhenti; tanpa izin Wi-Fi muncul pesan jelas |
+| T38| Pembaruan di dalam aplikasi: buka grup Pembaruan di Pengaturan saat rilis lebih baru tersedia, unduh, lalu pasang | Perangkat + rilis lebih baru | Status menampilkan versi baru; unduh berprogres; tombol Pasang membuka izin sumber tidak dikenal bila perlu lalu installer sistem; aplikasi terpasang dengan versi baru |
 
 ## Hasil uji
 

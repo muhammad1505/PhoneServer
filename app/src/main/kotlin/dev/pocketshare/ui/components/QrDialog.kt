@@ -91,6 +91,22 @@ private fun generateQr(
     }.getOrNull()
 
 @Composable
+fun QrCodeImage(
+    content: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = remember(content) { generateQr(content) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
 fun QrDialog(
     link: String,
     linkLabel: Int = if (link.startsWith("http://")) R.string.home_local_url else R.string.home_public_url,

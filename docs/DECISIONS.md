@@ -256,7 +256,25 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 - **Fallback**: jika hotspot gagal dimulai tetapi ponsel sudah di Wi-Fi, berbagi tetap jalan di
   jaringan itu dan UI menampilkan peringatan. SSID/kata sandi ditampilkan di Home; jika sistem
   menyembunyikan nama jaringan, UI meminta cek pengaturan Wi-Fi.
-- **Batas**: belum ada QR untuk bergabung ke hotspot dan belum memakai Wi-Fi Direct.
+- **QR dan kata sandi**: Home menampilkan QR Wi-Fi standar (`WIFI:T:WPA;S:...;P:...;;`) agar
+  perangkat lain tersambung otomatis lewat kamera. Kata sandi disamarkan secara bawaan dan punya
+  tombol intip untuk menampilkan atau menyembunyikannya; SSID dan kata sandi manual tetap ada.
+- **Nama hotspot**: memakai SSID bawaan sistem (`AndroidShare_…`). API publik Android untuk SSID
+  kustom baru tersedia di Android 16 QPR2 (API 36.1), sedangkan build memakai compileSdk 36.
+- **Batas**: belum memakai Wi-Fi Direct.
+
+## M17: Pembaruan di dalam aplikasi
+
+- **Cek**: grup Pembaruan di Pengaturan memanggil GitHub Releases API (`releases/latest`),
+  membandingkan versi dengan versi terpasang, dan memeriksa otomatis saat grup itu ditampilkan.
+- **Unduh**: APK diunduh ke cache aplikasi (`cache/updates`) dengan progres. Hanya URL HTTPS host
+  GitHub (`github.com`, `api.github.com`, `*.githubusercontent.com`) yang diterima, termasuk saat
+  redirect, lalu package name dan versionCode APK divalidasi sebelum dipasang.
+- **Pasang**: memakai `FileProvider` dan intent installer sistem dengan izin
+  `REQUEST_INSTALL_PACKAGES`. Bila izin sumber tidak dikenal belum ada, aplikasi membuka layar
+  izinnya lalu mencoba pasang lagi saat pengguna kembali.
+- **Batas**: tidak ada pemeriksaan atau unduhan senyap di latar belakang; installer sistem tetap
+  meminta konfirmasi. Tanpa token GitHub, kuota API publik 60 permintaan per jam per IP.
 
 ## Risiko tersisa yang harus diverifikasi di perangkat nyata
 
@@ -267,3 +285,5 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 5. **Hotspot otomatis (`LocalOnlyHotspot`)**: perilaku antar vendor berbeda (Wi-Fi klien bisa
    putus, visibilitas SSID/kata sandi, bentrok dengan tethering/AP lain); verifikasi di perangkat
    nyata.
+6. **Pembaruan APK**: izin sumber tidak dikenal dan intent installer berbeda antar vendor;
+   verifikasi alur izin, unduh, dan pasang di perangkat nyata.

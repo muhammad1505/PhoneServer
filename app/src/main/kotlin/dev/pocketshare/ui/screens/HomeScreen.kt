@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Description
@@ -93,6 +95,7 @@ import dev.pocketshare.runtime.Reachability
 import dev.pocketshare.runtime.SharingPhase
 import dev.pocketshare.runtime.SharingState
 import dev.pocketshare.runtime.TrafficUsage
+import dev.pocketshare.runtime.wifiQrPayload
 import dev.pocketshare.service.SharingService
 import dev.pocketshare.tunnel.TunnelStatus
 import dev.pocketshare.ui.UiMessage
@@ -102,6 +105,7 @@ import dev.pocketshare.ui.components.CompactActionTile
 import dev.pocketshare.ui.components.IconTile
 import dev.pocketshare.ui.components.InfoCard
 import dev.pocketshare.ui.components.LocalUiMessageHost
+import dev.pocketshare.ui.components.QrCodeImage
 import dev.pocketshare.ui.components.QrDialog
 import dev.pocketshare.ui.components.SectionHeader
 import dev.pocketshare.ui.components.TrafficHistoryDialog
@@ -330,6 +334,7 @@ private fun LocalHotspotCard(
     error: String?,
 ) {
     val brand = LocalBrandColors.current
+    var showPassword by remember(info) { mutableStateOf(false) }
     if (info == null) {
         if (error == null) return
         Card(
@@ -405,6 +410,29 @@ private fun LocalHotspotCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             info.ssid?.let { ssid ->
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        modifier = Modifier.size(168.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE3EBE7)),
+                    ) {
+                        QrCodeImage(
+                            content = wifiQrPayload(ssid, info.password),
+                            contentDescription = stringResource(R.string.home_hotspot_qr_description),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(10.dp),
+                        )
+                    }
+                }
                 HotspotValueRow(label = R.string.home_hotspot_ssid, value = ssid)
             } ?: Text(
                 text = stringResource(R.string.home_hotspot_ssid_unknown),
@@ -412,16 +440,42 @@ private fun LocalHotspotCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             info.password?.let { password ->
-                HotspotValueRow(label = R.string.home_hotspot_password, value = password)
+                HotspotValueRow(
+                    label = R.string.home_hotspot_password,
+                    value = if (showPassword) password else PASSWORD_MASK,
+                    trailing = {
+                        IconButton(
+                            onClick = { showPassword = !showPassword },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription =
+                                    stringResource(
+                                        if (showPassword) {
+                                            R.string.home_hotspot_hide_password
+                                        } else {
+                                            R.string.home_hotspot_show_password
+                                        },
+                                    ),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                )
             }
         }
     }
 }
 
+private const val PASSWORD_MASK = "••••••••"
+
 @Composable
 private fun HotspotValueRow(
     @StringRes label: Int,
     value: String,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -441,6 +495,7 @@ private fun HotspotValueRow(
                 fontWeight = FontWeight.SemiBold,
             )
         }
+        trailing?.invoke()
     }
 }
 

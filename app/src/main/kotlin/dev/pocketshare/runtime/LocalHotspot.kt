@@ -19,6 +19,27 @@ data class LocalHotspotInfo(
     val password: String?,
 )
 
+/** Builds a standard Wi-Fi QR payload so another phone's camera can join the hotspot. */
+fun wifiQrPayload(
+    ssid: String,
+    password: String?,
+): String =
+    if (password.isNullOrEmpty()) {
+        "WIFI:T:nopass;S:${escapeWifiQrValue(ssid)};;"
+    } else {
+        "WIFI:T:WPA;S:${escapeWifiQrValue(ssid)};P:${escapeWifiQrValue(password)};;"
+    }
+
+private fun escapeWifiQrValue(value: String): String =
+    buildString {
+        value.forEach { character ->
+            if (character in "\\,;:\"") {
+                append('\\')
+            }
+            append(character)
+        }
+    }
+
 /** Failure reported by [WifiManager.LocalOnlyHotspotCallback.onFailed]. */
 class LocalHotspotException(
     val reason: Int,

@@ -3,6 +3,7 @@ package dev.pocketshare.ui.screens
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wifi
@@ -52,6 +54,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -103,6 +106,10 @@ import dev.pocketshare.ui.components.StatusPill
 import dev.pocketshare.ui.components.expiryLabel
 import dev.pocketshare.ui.theme.LocalBrandColors
 import dev.pocketshare.ui.viewmodel.SettingsViewModel
+import dev.pocketshare.ui.viewmodel.UpdateError
+import dev.pocketshare.ui.viewmodel.UpdatePhase
+import dev.pocketshare.ui.viewmodel.UpdateUiState
+import dev.pocketshare.ui.viewmodel.UpdateViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -525,6 +532,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         item {
+            UpdateGroup()
+        }
+
+        item {
             CompactNote(
                 icon = Icons.Outlined.Shield,
                 text = stringResource(R.string.settings_security_note),
@@ -539,6 +550,201 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
     }
 }
+
+@Composable
+private fun UpdateGroup(viewModel: UpdateViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val brand = LocalBrandColors.current
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
+    val update = state.update
+    val busy = state.phase == UpdatePhase.CHECKING || state.phase == UpdatePhase.DOWNLOADING
+    val available = state.phase == UpdatePhase.AVAILABLE || state.phase == UpdatePhase.DOWNLOADED
+    SettingsGroup(
+        icon = Icons.Outlined.SystemUpdate,
+        title = stringResource(R.string.settings_updates),
+        badge = if (available) stringResource(R.string.update_badge_available) else null,
+        badgeContainerColor =
+            if (available) {
+                brand.success.copy(alpha = 0.16f)
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+        badgeContentColor =
+            if (available) {
+                brand.success
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            },
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.update_current_version, state.currentVersion),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = updateStatusText(state, context),
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            if (state.phase == UpdatePhase.FAILED) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
+                if (!available && !busy) {
+                    TextButton(
+                        onClick = viewModel::checkForUpdates,
+                        enabled = !busy,
+                    ) {
+                        Text(
+                            stringResource(
+                                if (state.phase == UpdatePhase.IDLE) {
+                                    R.string.update_check
+                                } else {
+                                    R.string.update_check_again
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+            when (state.phase) {
+                UpdatePhase.AVAILABLE -> {
+                    update?.let { candidate ->
+                        Button(
+                            onClick = viewModel::downloadUpdate,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.update_download, candidate.versionName))
+                        }
+                    }
+                }
+
+                UpdatePhase.DOWNLOADING -> {
+                    val progress =
+                        if (state.totalBytes > 0L) {
+                            (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            null
+                        }
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (update != null) {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.update_downloading_progress,
+                                    Formatter.formatShortFileSize(context, state.downloadedBytes),
+                                    Formatter.formatShortFileSize(
+                                        context,
+                                        state.totalBytes.takeIf { it > 0L } ?: update.sizeBytes,
+                                    ),
+                                ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                UpdatePhase.DOWNLOADED -> {
+                    InstallUpdateButton(state = state, onInstall = viewModel::installUpdate)
+                }
+
+                UpdatePhase.FAILED -> {
+                    if (state.apkPath != null) {
+                        InstallUpdateButton(state = state, onInstall = viewModel::installUpdate)
+                    } else if (update != null) {
+                        Button(
+                            onClick = viewModel::downloadUpdate,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(stringResource(R.string.update_retry_download))
+                        }
+                    }
+                }
+
+                UpdatePhase.IDLE, UpdatePhase.CHECKING, UpdatePhase.UP_TO_DATE -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstallUpdateButton(
+    state: UpdateUiState,
+    onInstall: () -> Unit,
+) {
+    Button(
+        onClick = onInstall,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Text(stringResource(R.string.update_install))
+    }
+    if (state.needsInstallPermission) {
+        Text(
+            text = stringResource(R.string.update_install_permission),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun updateStatusText(
+    state: UpdateUiState,
+    context: Context,
+): String =
+    when (state.phase) {
+        UpdatePhase.IDLE, UpdatePhase.CHECKING -> context.getString(R.string.update_checking)
+        UpdatePhase.UP_TO_DATE -> context.getString(R.string.update_up_to_date)
+        UpdatePhase.AVAILABLE -> {
+            val version = state.update?.versionName.orEmpty()
+            val size = Formatter.formatShortFileSize(context, state.update?.sizeBytes ?: 0L)
+            context.getString(R.string.update_available, version, size)
+        }
+
+        UpdatePhase.DOWNLOADING -> context.getString(R.string.update_downloading, state.update?.versionName.orEmpty())
+        UpdatePhase.DOWNLOADED -> context.getString(R.string.update_downloaded, state.update?.versionName.orEmpty())
+        UpdatePhase.FAILED -> context.getString(updateErrorRes(state.error))
+    }
+
+private fun updateErrorRes(error: UpdateError?): Int =
+    when (error) {
+        UpdateError.NETWORK -> R.string.update_error_network
+        UpdateError.HTTP -> R.string.update_error_http
+        UpdateError.RATE_LIMIT -> R.string.update_error_rate_limit
+        UpdateError.NO_APK -> R.string.update_error_no_apk
+        UpdateError.DOWNLOAD -> R.string.update_error_download
+        UpdateError.INVALID_APK -> R.string.update_error_invalid_apk
+        UpdateError.STORAGE -> R.string.update_error_storage
+        UpdateError.INSTALL, null -> R.string.update_error_install
+    }
 
 @Composable
 private fun SettingsGroup(
