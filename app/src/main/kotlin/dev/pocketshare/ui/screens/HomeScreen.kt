@@ -131,9 +131,9 @@ fun HomeScreen(
     var showTrafficHistory by remember { mutableStateOf(false) }
     val hotspotPermissionLauncher =
         rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { granted ->
-            if (granted) {
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) { results ->
+            if (results[LocalHotspotPermissions.required()] == true) {
                 SharingService.start(context)
             } else {
                 showMessage(
@@ -175,7 +175,7 @@ fun HomeScreen(
                 settings.localHotspot &&
                 !LocalHotspotPermissions.granted(context)
         if (needsHotspotPermission) {
-            hotspotPermissionLauncher.launch(LocalHotspotPermissions.required())
+            hotspotPermissionLauncher.launch(LocalHotspotPermissions.requestPermissions())
         } else {
             SharingService.start(context)
         }

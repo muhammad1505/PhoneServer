@@ -33,6 +33,13 @@ object LocalHotspotPermissions {
             Manifest.permission.ACCESS_FINE_LOCATION
         }
 
+    fun requestPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+
     fun granted(context: Context): Boolean = ContextCompat.checkSelfPermission(context, required()) == PackageManager.PERMISSION_GRANTED
 }
 
