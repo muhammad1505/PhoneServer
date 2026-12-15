@@ -44,7 +44,10 @@ class UpdateException(
 ) : Exception(error.name, cause)
 
 /** True when [remote] is a newer dotted version than [current]. */
-fun isNewerVersion(remote: String, current: String): Boolean {
+fun isNewerVersion(
+    remote: String,
+    current: String,
+): Boolean {
     val remoteParts = versionParts(remote)
     val currentParts = versionParts(current)
     if (remoteParts.isEmpty() || currentParts.isEmpty()) return false
@@ -71,7 +74,9 @@ private fun versionParts(value: String): List<Int> {
 }
 
 /** Checks GitHub Releases, downloads the APK in-app and hands it to the system installer. */
-class AppUpdater(context: Context) {
+class AppUpdater(
+    context: Context,
+) {
     private val appContext = context.applicationContext
     private val packageManager = appContext.packageManager
     private val updatesDir = File(appContext.cacheDir, UPDATES_DIR)
@@ -152,7 +157,8 @@ class AppUpdater(context: Context) {
         val body = httpGetText(LATEST_RELEASE_URL, GITHUB_ACCEPT)
         val json = JSONObject(body)
         val version =
-            json.optString("tag_name")
+            json
+                .optString("tag_name")
                 .trim()
                 .removePrefix("v")
                 .removePrefix("V")
@@ -176,7 +182,7 @@ class AppUpdater(context: Context) {
         return fallback ?: throw UpdateException(UpdateError.NO_APK)
     }
 
-    private fun download(
+    private suspend fun download(
         update: AvailableUpdate,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): File {

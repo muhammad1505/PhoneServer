@@ -96,6 +96,7 @@ import dev.pocketshare.core.model.TunnelMode
 import dev.pocketshare.core.util.HostnameValidator
 import dev.pocketshare.runtime.BackgroundAccess
 import dev.pocketshare.runtime.BackgroundAccessTarget
+import dev.pocketshare.runtime.UpdateError
 import dev.pocketshare.ui.UiMessage
 import dev.pocketshare.ui.UiTone
 import dev.pocketshare.ui.components.GroupCard
@@ -106,7 +107,6 @@ import dev.pocketshare.ui.components.StatusPill
 import dev.pocketshare.ui.components.expiryLabel
 import dev.pocketshare.ui.theme.LocalBrandColors
 import dev.pocketshare.ui.viewmodel.SettingsViewModel
-import dev.pocketshare.ui.viewmodel.UpdateError
 import dev.pocketshare.ui.viewmodel.UpdatePhase
 import dev.pocketshare.ui.viewmodel.UpdateUiState
 import dev.pocketshare.ui.viewmodel.UpdateViewModel
