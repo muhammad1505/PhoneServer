@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "1.1.9",
+      "date": "2026-12-15",
+      "title": "Scan to join and update inside the app",
+      "title_id": "Scan untuk tersambung dan pembaruan di dalam aplikasi",
+      "highlights": [
+        "The hotspot card now shows a Wi-Fi QR code. Scan it with another phone's camera to join the hotspot without typing the name or password.",
+        "The hotspot password is hidden by default. Tap the eye button to show or hide it; the hotspot name and manual password stay visible.",
+        "Settings has a new Updates section: it checks the latest release, downloads the APK with progress, and opens the system installer without leaving the app. The first install asks you to allow installs from Pocket Share.",
+        "The phone still uses the system hotspot name. Custom hotspot names need Android 16 QPR2 or newer."
+      ],
+      "highlights_id": [
+        "Kartu hotspot kini menampilkan kode QR Wi-Fi. Pindai dengan kamera ponsel lain untuk tersambung ke hotspot tanpa mengetik nama atau kata sandi.",
+        "Kata sandi hotspot disembunyikan secara bawaan. Ketuk tombol mata untuk menampilkan atau menyembunyikannya; nama hotspot dan kata sandi manual tetap terlihat.",
+        "Pengaturan punya bagian Pembaruan baru: memeriksa rilis terbaru, mengunduh APK dengan progres, dan membuka pemasang sistem tanpa keluar dari aplikasi. Pemasangan pertama meminta izin pemasangan dari Pocket Share.",
+        "Ponsel tetap memakai nama hotspot bawaan sistem. Nama hotspot kustom baru didukung di Android 16 QPR2 atau lebih baru."
+      ]
+    },
+    {
       "version": "1.1.8",
       "date": "2026-12-15",
       "title": "Share offline with your own hotspot",
