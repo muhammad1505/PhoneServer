@@ -26,14 +26,17 @@ class LocalHotspotException(
 
 /** Permission that Android requires before an app may start a local-only hotspot. */
 object LocalHotspotPermissions {
-    fun required(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.NEARBY_WIFI_DEVICES
-    } else {
-        Manifest.permission.ACCESS_FINE_LOCATION
+    fun required(): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.NEARBY_WIFI_DEVICES
+        } else {
+            Manifest.permission.ACCESS_FINE_LOCATION
+        }
     }
 
-    fun granted(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, required()) == PackageManager.PERMISSION_GRANTED
+    fun granted(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(context, required()) == PackageManager.PERMISSION_GRANTED
+    }
 }
 
 /**
@@ -102,10 +105,10 @@ class LocalHotspot(
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun infoOf(reservation: WifiManager.LocalOnlyHotspotReservation): LocalHotspotInfo {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val config = runCatching { reservation.softApConfiguration }.getOrNull()
-            @Suppress("DEPRECATION")
             val ssid =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     config?.wifiSsid?.toString() ?: config?.ssid
@@ -114,8 +117,6 @@ class LocalHotspot(
                 }
             return LocalHotspotInfo(ssid = clean(ssid), password = clean(config?.passphrase))
         }
-
-        @Suppress("DEPRECATION")
         val config = runCatching { reservation.wifiConfiguration }.getOrNull()
         return LocalHotspotInfo(
             ssid = clean(config?.SSID),
