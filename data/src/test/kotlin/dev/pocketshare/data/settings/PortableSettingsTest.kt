@@ -19,6 +19,7 @@ class PortableSettingsTest {
                 defaultExpiry = ShareExpiry.DAYS_7,
                 language = AppLanguage.INDONESIAN,
                 allowLanAccess = true,
+                localHotspot = false,
             )
 
         val encoded =
@@ -56,6 +57,7 @@ class PortableSettingsTest {
         assertEquals(TunnelMode.QUICK, decoded?.tunnelMode)
         assertEquals(45_678, decoded?.port)
         assertEquals(AppLanguage.ENGLISH, decoded?.language)
+        assertNull(decoded?.localHotspot)
         assertNull(decoded?.namedTunnelHostname)
         assertNull(decoded?.namedTunnelToken)
     }
@@ -113,6 +115,7 @@ class PortableSettingsTest {
                 defaultExpiry = ShareExpiry.HOUR_1,
                 language = AppLanguage.INDONESIAN,
                 allowLanAccess = true,
+                localHotspot = false,
             )
         val imported = PortableSettings(port = 8_080)
 
@@ -125,6 +128,7 @@ class PortableSettingsTest {
         assertEquals(ShareExpiry.HOUR_1, merged.defaultExpiry)
         assertEquals(AppLanguage.INDONESIAN, merged.language)
         assertEquals(true, merged.allowLanAccess)
+        assertEquals(false, merged.localHotspot)
     }
 
     @Test

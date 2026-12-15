@@ -1,6 +1,7 @@
 package dev.pocketshare.runtime
 
 import android.content.Context
+import android.net.wifi.WifiManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.pocketshare.R
 import dev.pocketshare.core.log.AppLogger
@@ -63,6 +64,10 @@ data class SharingState(
     val startedAtEpochMs: Long? = null,
     /** Result of probing the public URL; a running tunnel can still be unreachable. */
     val reachability: Reachability = Reachability.UNKNOWN,
+    /** Active hotspot in offline mode when automatic hotspot is on. */
+    val localHotspot: LocalHotspotInfo? = null,
+    /** Why the automatic hotspot could not start; sharing may still run on an existing network. */
+    val hotspotError: String? = null,
 ) {
     val isSharing: Boolean
         get() = phase == SharingPhase.STARTING || phase == SharingPhase.RUNNING
@@ -95,6 +100,8 @@ class ShareRuntime @Inject constructor(
     private val mutableState = MutableStateFlow(SharingState())
     val state: StateFlow<SharingState> = mutableState.asStateFlow()
     val network: StateFlow<NetworkStatus> = networkMonitor.status
+
+    private val localHotspot = LocalHotspot(context) { onLocalHotspotStopped() }
 
     private val tunnel =
         CloudflaredTunnelProvider(
@@ -197,6 +204,7 @@ class ShareRuntime @Inject constructor(
     private suspend fun startInternal() {
         if (mutableState.value.isBusy) return
         stopProbe()
+        localHotspot.stop()
         // VALIDATED can lag behind the first callback after a cold start; read it fresh so a
         // just-connected phone is not rejected as offline.
         networkMonitor.refresh()
@@ -218,7 +226,9 @@ class ShareRuntime @Inject constructor(
         val network = networkMonitor.status.value
         val localMode = settings.tunnelMode == TunnelMode.LOCAL
         if (localMode) {
-            if (LocalNetwork.ipv4Address() == null) {
+            // The automatic hotspot brings its own network, so an existing Wi-Fi address is not
+            // required before it starts.
+            if (!settings.localHotspot && LocalNetwork.ipv4Address() == null) {
                 mutableState.value =
                     SharingState(
                         phase = SharingPhase.ERROR,
@@ -308,10 +318,20 @@ class ShareRuntime @Inject constructor(
                     )
 
                 if (localMode) {
+                    val hotspotResult = if (settings.localHotspot) localHotspot.start() else null
+                    val hotspot = hotspotResult?.getOrNull()
+                    var hotspotError: String? = null
+                    val hotspotFailure = hotspotResult?.exceptionOrNull()
+                    if (hotspotFailure != null) {
+                        logger.warn(TAG, "Local hotspot did not start", hotspotFailure)
+                        hotspotError = hotspotFailureMessage(hotspotFailure)
+                    }
                     val address =
-                        LocalNetwork.ipv4Address()
-                            ?: throw ConfigurationProblem(context.getString(R.string.error_local_network_missing))
-                    onLocalStarted(port, address)
+                        awaitLocalAddress(if (hotspot != null) LOCAL_ADDRESS_WAIT_MILLIS else 0L)
+                            ?: throw ConfigurationProblem(
+                                hotspotError ?: context.getString(R.string.error_local_network_missing),
+                            )
+                    onLocalStarted(port, address, hotspot, hotspotError)
                 } else {
                     tunnel.start(
                         TunnelRequest(
@@ -360,6 +380,7 @@ class ShareRuntime @Inject constructor(
         pendingServer: PocketShareServer?,
     ) {
         logger.error(TAG, "Unable to start sharing", error)
+        localHotspot.stop()
         runCatching { pendingServer?.stop() }
         server = null
         mutableState.value =
@@ -372,6 +393,7 @@ class ShareRuntime @Inject constructor(
 
     private suspend fun stopInternal(error: String?) {
         if (mutableState.value.phase == SharingPhase.STOPPED && server == null) {
+            localHotspot.stop()
             mutableState.value = mutableState.value.copy(phase = SharingPhase.STOPPED)
             return
         }
@@ -381,6 +403,7 @@ class ShareRuntime @Inject constructor(
         wifiOnlyJob?.cancel()
         wifiOnlyJob = null
         stopProbe()
+        localHotspot.stop()
         runCatching { tunnel.stop() }
             .onFailure { logger.warn(TAG, "Tunnel did not stop cleanly", it) }
         val runningServer = server
@@ -476,6 +499,8 @@ class ShareRuntime @Inject constructor(
     private fun onLocalStarted(
         port: Int,
         address: String,
+        hotspot: LocalHotspotInfo?,
+        hotspotError: String?,
     ) {
         mutableState.value =
             mutableState.value.copy(
@@ -485,8 +510,51 @@ class ShareRuntime @Inject constructor(
                 error = null,
                 startedAtEpochMs = mutableState.value.startedAtEpochMs ?: clock.millis(),
                 reachability = Reachability.UNKNOWN,
+                localHotspot = hotspot,
+                hotspotError = hotspotError,
             )
         scheduleAutoStop()
+    }
+
+    private fun onLocalHotspotStopped() {
+        val current = mutableState.value
+        if (current.mode != TunnelMode.LOCAL || !current.isSharing) return
+        logger.warn(TAG, "Local hotspot stopped unexpectedly")
+        mutableState.update {
+            it.copy(
+                localHotspot = null,
+                hotspotError = context.getString(R.string.hotspot_error_stopped),
+            )
+        }
+        scope.launch { refreshLocalUrl() }
+    }
+
+    private suspend fun awaitLocalAddress(timeoutMillis: Long): String? {
+        var address = LocalNetwork.ipv4Address()
+        if (address != null || timeoutMillis <= 0) return address
+        val deadline = clock.millis() + timeoutMillis
+        while (address == null && clock.millis() < deadline) {
+            delay(LOCAL_ADDRESS_POLL_MILLIS)
+            address = LocalNetwork.ipv4Address()
+        }
+        return address
+    }
+
+    private fun hotspotFailureMessage(error: Throwable): String {
+        if (!LocalHotspotPermissions.granted(context)) {
+            return context.getString(R.string.hotspot_error_permission)
+        }
+        val reason = (error as? LocalHotspotException)?.reason
+        return context.getString(
+            when (reason) {
+                WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> R.string.hotspot_error_no_channel
+                WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE ->
+                    R.string.hotspot_error_incompatible
+                WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED ->
+                    R.string.hotspot_error_disallowed
+                else -> R.string.hotspot_error_generic
+            },
+        )
     }
 
     /** Keeps the local link usable when the phone moves to another Wi-Fi network or hotspot. */
@@ -604,5 +672,7 @@ class ShareRuntime @Inject constructor(
         const val METERED_PROBE_INTERVAL_MILLIS = 120_000L
         const val RECOVERY_PROBE_INTERVAL_MILLIS = 20_000L
         const val PROBE_FAILURES_BEFORE_UNREACHABLE = 2
+        const val LOCAL_ADDRESS_WAIT_MILLIS = 5_000L
+        const val LOCAL_ADDRESS_POLL_MILLIS = 250L
     }
 }

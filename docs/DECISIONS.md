@@ -242,7 +242,21 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
   `LocalNetwork.ipv4Address()`; alamat diperbarui saat jaringan berpindah.
 - **Cookie sesi** tidak memakai flag `Secure` di mode lokal karena browser menolak cookie
   `Secure` di HTTP biasa; share berpassword tetap bisa dibuka.
-- **Batas**: mode ini belum membuat hotspot otomatis dan belum memakai Wi-Fi Direct.
+- **Batas**: mode ini belum memakai Wi-Fi Direct.
+
+## M16: Hotspot otomatis di mode offline
+
+- **LocalOnlyHotspot**: di mode `TunnelMode.LOCAL`, ponsel membuat hotspot Wi-Fi tanpa internet
+  lewat `WifiManager.startLocalOnlyHotspot()` sehingga perangkat lain bisa tersambung langsung.
+  Hotspot dimatikan saat berbagi berhenti atau gagal.
+- **Pengaturan `localHotspot`** (default aktif) bisa dimatikan untuk berbagi lewat Wi-Fi yang sudah
+  ada. Nilai ini ikut ekspor/impor pengaturan (schema 4).
+- **Izin**: `NEARBY_WIFI_DEVICES` (API 33+) atau `ACCESS_FINE_LOCATION` (API 26–32) diminta dari
+  Home saat mulai berbagi; tanpa izin, hotspot tidak dibuat. `CHANGE_WIFI_STATE` normal.
+- **Fallback**: jika hotspot gagal dimulai tetapi ponsel sudah di Wi-Fi, berbagi tetap jalan di
+  jaringan itu dan UI menampilkan peringatan. SSID/kata sandi ditampilkan di Home; jika sistem
+  menyembunyikan nama jaringan, UI meminta cek pengaturan Wi-Fi.
+- **Batas**: belum ada QR untuk bergabung ke hotspot dan belum memakai Wi-Fi Direct.
 
 ## Risiko tersisa yang harus diverifikasi di perangkat nyata
 
@@ -250,3 +264,6 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 2. **Eksekusi binary di `nativeLibraryDir` pada API 26–29.**
 3. **Servis dibunuh vendor (Xiaomi/Oppo/Samsung)** saat layar mati.
 4. **Batas quick tunnel Cloudflare** (durasi, kuota, batas jendela).
+5. **Hotspot otomatis (`LocalOnlyHotspot`)**: perilaku antar vendor berbeda (Wi-Fi klien bisa
+   putus, visibilitas SSID/kata sandi, bentrok dengan tethering/AP lain); verifikasi di perangkat
+   nyata.

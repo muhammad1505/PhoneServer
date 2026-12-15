@@ -13,6 +13,7 @@
     <string name="home_status_stopped_body">Start Pocket Share to open a private Cloudflare Tunnel to this phone.</string>
     <string name="home_status_starting_title">Starting…</string>
     <string name="home_status_starting_body">Opening the local server and waiting for Cloudflare.</string>
+    <string name="home_status_starting_local_body">Opening the local server.</string>
     <string name="home_status_running_title">Sharing is live</string>
     <string name="home_status_error_title">Could not start</string>
     <string name="home_quick_note">Quick tunnel links change on every start. Use a named tunnel with your own domain for a stable address.</string>
@@ -31,6 +32,12 @@
     <string name="home_error_hint">Open Diagnostics to inspect the redacted local log.</string>
     <string name="home_public_url">Public URL</string>
     <string name="home_local_url">Local address</string>
+    <string name="home_hotspot_title">Phone hotspot</string>
+    <string name="home_hotspot_body">Join this Wi-Fi on the other device, then open the link.</string>
+    <string name="home_hotspot_ssid">Network</string>
+    <string name="home_hotspot_password">Password</string>
+    <string name="home_hotspot_ssid_unknown">Network name is not readable. Open Wi-Fi settings on this phone to see it.</string>
+    <string name="home_hotspot_failed_title">Hotspot is not active</string>
     <string name="home_active_shares_title">Active shares</string>
     <string name="home_waiting_tunnel">Waiting for Cloudflare to assign a public address…</string>
     <string name="home_quick_actions">Quick share</string>
@@ -161,6 +168,14 @@
     <string name="error_wifi_only">Wi-Fi only is enabled, so sharing stopped when the phone left Wi-Fi.</string>
     <string name="error_offline">No internet connection. Connect to Wi-Fi or mobile data and try again.</string>
     <string name="error_local_network_missing">No local network. Connect to Wi-Fi or turn on a hotspot first.</string>
+    <string name="hotspot_error_permission">Wi-Fi permission is needed to start the hotspot.</string>
+    <string name="hotspot_error_no_channel">No free Wi-Fi channel for the hotspot.</string>
+    <string name="hotspot_error_incompatible">The hotspot conflicts with another Wi-Fi mode.</string>
+    <string name="hotspot_error_disallowed">The system does not allow a hotspot right now.</string>
+    <string name="hotspot_error_generic">Could not start the hotspot. Use an existing Wi-Fi or hotspot instead.</string>
+    <string name="hotspot_error_stopped">The hotspot stopped. Join a Wi-Fi network or restart sharing.</string>
+    <string name="hotspot_permission_denied">Wi-Fi permission needed</string>
+    <string name="hotspot_permission_denied_body">Allow the nearby Wi-Fi permission, or turn off automatic hotspot in Settings.</string>
     <string name="error_binary_missing">cloudflared is not bundled for this device architecture, so the tunnel cannot start.</string>
     <string name="error_port_in_use">Port %1$d is already in use. Choose another port in Settings or set 0 for automatic.</string>
 
@@ -205,6 +220,8 @@
     <string name="settings_wifi_only_desc">Stop sharing when the phone leaves Wi-Fi.</string>
     <string name="settings_lan_access">Allow LAN access</string>
     <string name="settings_lan_access_desc">Bind the local server to all interfaces. Only enable this on a trusted network.</string>
+    <string name="settings_local_hotspot">Create hotspot automatically</string>
+    <string name="settings_local_hotspot_desc">Starts a hotspot on this phone for offline sharing. The phone may leave its current Wi-Fi.</string>
     <string name="settings_auto_stop">Stop automatically</string>
     <string name="settings_auto_stop_off">Never</string>
     <string name="settings_auto_stop_minutes">%1$d minutes</string>

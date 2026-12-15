@@ -13,6 +13,7 @@
     <string name="home_status_stopped_body">Mulai Pocket Share untuk membuka Cloudflare Tunnel pribadi ke ponsel ini.</string>
     <string name="home_status_starting_title">Memulai…</string>
     <string name="home_status_starting_body">Membuka server lokal dan menunggu Cloudflare.</string>
+    <string name="home_status_starting_local_body">Membuka server lokal.</string>
     <string name="home_status_running_title">Berbagi aktif</string>
     <string name="home_status_error_title">Tidak dapat dimulai</string>
     <string name="home_quick_note">Tautan quick tunnel berubah setiap kali dimulai. Gunakan named tunnel dengan domain sendiri untuk alamat tetap.</string>
@@ -31,6 +32,12 @@
     <string name="home_error_hint">Buka Diagnostik untuk memeriksa log lokal yang sudah disamarkan.</string>
     <string name="home_public_url">URL publik</string>
     <string name="home_local_url">Alamat lokal</string>
+    <string name="home_hotspot_title">Hotspot ponsel</string>
+    <string name="home_hotspot_body">Sambungkan perangkat lain ke Wi-Fi ini, lalu buka tautan.</string>
+    <string name="home_hotspot_ssid">Nama jaringan</string>
+    <string name="home_hotspot_password">Kata sandi</string>
+    <string name="home_hotspot_ssid_unknown">Nama jaringan tidak dapat dibaca. Buka pengaturan Wi-Fi di ponsel ini untuk melihatnya.</string>
+    <string name="home_hotspot_failed_title">Hotspot tidak aktif</string>
     <string name="home_active_shares_title">Berbagi aktif</string>
     <string name="home_waiting_tunnel">Menunggu Cloudflare memberikan alamat publik…</string>
     <string name="home_quick_actions">Berbagi cepat</string>
@@ -159,6 +166,14 @@
     <string name="error_wifi_only">Mode Hanya Wi-Fi aktif, jadi berbagi berhenti saat ponsel keluar dari Wi-Fi.</string>
     <string name="error_offline">Tidak ada koneksi internet. Sambungkan ke Wi-Fi atau data seluler lalu coba lagi.</string>
     <string name="error_local_network_missing">Tidak ada jaringan lokal. Sambungkan ke Wi-Fi atau aktifkan hotspot dulu.</string>
+    <string name="hotspot_error_permission">Izin Wi-Fi diperlukan untuk memulai hotspot.</string>
+    <string name="hotspot_error_no_channel">Tidak ada channel Wi-Fi kosong untuk hotspot.</string>
+    <string name="hotspot_error_incompatible">Hotspot bentrok dengan mode Wi-Fi lain.</string>
+    <string name="hotspot_error_disallowed">Sistem tidak mengizinkan hotspot saat ini.</string>
+    <string name="hotspot_error_generic">Hotspot tidak dapat dimulai. Gunakan Wi-Fi atau hotspot yang sudah ada.</string>
+    <string name="hotspot_error_stopped">Hotspot berhenti. Sambungkan ke jaringan Wi-Fi atau mulai ulang berbagi.</string>
+    <string name="hotspot_permission_denied">Izin Wi-Fi diperlukan</string>
+    <string name="hotspot_permission_denied_body">Izinkan izin Wi-Fi sekitar, atau matikan hotspot otomatis di Pengaturan.</string>
     <string name="error_binary_missing">cloudflared tidak tersedia untuk arsitektur perangkat ini, sehingga tunnel tidak dapat dimulai.</string>
     <string name="error_port_in_use">Port %1$d sudah dipakai. Pilih port lain di Pengaturan atau isi 0 untuk otomatis.</string>
 
@@ -203,6 +218,8 @@
     <string name="settings_wifi_only_desc">Hentikan berbagi saat ponsel keluar dari Wi-Fi.</string>
     <string name="settings_lan_access">Izinkan akses LAN</string>
     <string name="settings_lan_access_desc">Ikat server lokal ke semua antarmuka. Aktifkan hanya di jaringan tepercaya.</string>
+    <string name="settings_local_hotspot">Buat hotspot otomatis</string>
+    <string name="settings_local_hotspot_desc">Menyalakan hotspot di ponsel untuk berbagi offline. Ponsel bisa keluar dari Wi-Fi saat ini.</string>
     <string name="settings_auto_stop">Berhenti otomatis</string>
     <string name="settings_auto_stop_off">Tidak pernah</string>
     <string name="settings_auto_stop_minutes">%1$d menit</string>

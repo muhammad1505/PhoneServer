@@ -27,6 +27,7 @@ data class AppSettings(
     val defaultExpiry: ShareExpiry = ShareExpiry.HOURS_24,
     val language: AppLanguage = AppLanguage.SYSTEM,
     val allowLanAccess: Boolean = false,
+    val localHotspot: Boolean = true,
 ) {
     val hasFixedPort: Boolean
         get() = port != 0
@@ -55,6 +56,7 @@ class SettingsRepository @Inject constructor(
                     defaultExpiry = enumValue(preferences[KEYS.defaultExpiry], ShareExpiry.HOURS_24),
                     language = enumValue(preferences[KEYS.language], AppLanguage.SYSTEM),
                     allowLanAccess = preferences[KEYS.allowLanAccess] ?: false,
+                    localHotspot = preferences[KEYS.localHotspot] ?: true,
                 )
             }
 
@@ -86,6 +88,10 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[KEYS.allowLanAccess] = enabled }
     }
 
+    suspend fun setLocalHotspot(enabled: Boolean) {
+        dataStore.edit { it[KEYS.localHotspot] = enabled }
+    }
+
     /**
      * Writes a complete settings snapshot in one transaction so an import cannot leave the phone
      * with a mix of old and new values when one write fails.
@@ -99,6 +105,7 @@ class SettingsRepository @Inject constructor(
             preferences[KEYS.defaultExpiry] = settings.defaultExpiry.name
             preferences[KEYS.language] = settings.language.name
             preferences[KEYS.allowLanAccess] = settings.allowLanAccess
+            preferences[KEYS.localHotspot] = settings.localHotspot
         }
     }
 
@@ -126,5 +133,6 @@ private object KEYS {
     val defaultExpiry = stringPreferencesKey("default_expiry")
     val language = stringPreferencesKey("language")
     val allowLanAccess = booleanPreferencesKey("allow_lan_access")
+    val localHotspot = booleanPreferencesKey("local_hotspot")
     val changelogSeenVersion = stringPreferencesKey("changelog_seen_version")
 }

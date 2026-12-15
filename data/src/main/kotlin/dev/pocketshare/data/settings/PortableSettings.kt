@@ -25,6 +25,7 @@ data class PortableSettings(
     val defaultExpiry: ShareExpiry? = null,
     val language: AppLanguage? = null,
     val allowLanAccess: Boolean? = null,
+    val localHotspot: Boolean? = null,
     val namedTunnelHostname: String? = null,
     val namedTunnelToken: String? = null,
 ) {
@@ -37,6 +38,7 @@ data class PortableSettings(
             defaultExpiry = defaultExpiry ?: current.defaultExpiry,
             language = language ?: current.language,
             allowLanAccess = allowLanAccess ?: current.allowLanAccess,
+            localHotspot = localHotspot ?: current.localHotspot,
         )
 }
 
@@ -46,7 +48,7 @@ data class PortableSettings(
  */
 object PortableSettingsCodec {
     const val APP = "pocketshare"
-    const val SCHEMA = 3
+    const val SCHEMA = 4
 
     private val json =
         Json {
@@ -71,6 +73,7 @@ object PortableSettingsCodec {
             put("defaultExpiry", settings.defaultExpiry.name)
             put("language", settings.language.name)
             put("allowLanAccess", settings.allowLanAccess)
+            put("localHotspot", settings.localHotspot)
             namedTunnelHostname
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
@@ -101,6 +104,7 @@ object PortableSettingsCodec {
             defaultExpiry = root.string("defaultExpiry")?.let { enumValue<ShareExpiry>(it) },
             language = root.string("language")?.let { enumValue<AppLanguage>(it) },
             allowLanAccess = root.boolean("allowLanAccess"),
+            localHotspot = root.boolean("localHotspot"),
             namedTunnelHostname = root.string("namedTunnelHostname")?.trim()?.takeIf { it.isNotEmpty() },
             namedTunnelToken = root.string("namedTunnelToken")?.trim()?.takeIf { it.isNotEmpty() },
         )

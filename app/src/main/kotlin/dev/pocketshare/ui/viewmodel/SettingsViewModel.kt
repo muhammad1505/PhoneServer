@@ -107,6 +107,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAllowLanAccess(enabled) }
     }
 
+    fun setLocalHotspot(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setLocalHotspot(enabled) }
+    }
+
     fun setAutoStopMinutes(minutes: Int) {
         viewModelScope.launch { settingsRepository.setAutoStopMinutes(minutes) }
     }

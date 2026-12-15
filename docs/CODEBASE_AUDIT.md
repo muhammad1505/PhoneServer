@@ -133,10 +133,10 @@ Pipeline di modul `server`:
 - Room `shares`: `token` unik, `kind`, `displayName`, `filesJson` (daftar URI SAF), masa berlaku,
   hash password, batas & hitungan unduhan, `revokedAtEpochMs`.
 - DataStore: `tunnel_mode`, `port`, `wifi_only`, `auto_stop_minutes`, `default_expiry`, `language`,
-  `allow_lan_access`, `changelog_seen_version`.
+  `allow_lan_access`, `local_hotspot`, `changelog_seen_version`.
 - `NameTunnelRepository`/`AndroidKeystoreSecretCipher` menyimpan token tunnel terenkripsi; jangan
   pernah menulis secret ke log. Token hanya boleh keluar lewat ekspor pengaturan yang disengaja
-  (schema 3, teks biasa) dan file hasilnya harus dijaga seperti secret.
+  (schema 4, teks biasa) dan file hasilnya harus dijaga seperti secret.
 - `FileAppLogger` + `Redactor` menyamarkan token/password/cookie sebelum log ditulis.
 
 ## 6. Peta pengujian

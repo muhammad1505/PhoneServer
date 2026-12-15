@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -422,6 +423,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
+                }
+
+                if (selectedMode == TunnelMode.LOCAL) {
+                    GroupDivider(startPadding = 12.dp)
+                    SwitchRow(
+                        icon = Icons.Outlined.WifiTethering,
+                        title = stringResource(R.string.settings_local_hotspot),
+                        description = stringResource(R.string.settings_local_hotspot_desc),
+                        checked = settings.localHotspot,
+                        onCheckedChange = viewModel::setLocalHotspot,
+                    )
                 }
             }
         }

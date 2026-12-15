@@ -1,5 +1,8 @@
 package dev.pocketshare.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -83,6 +87,8 @@ import dev.pocketshare.core.model.ShareKind
 import dev.pocketshare.core.model.ShareSummary
 import dev.pocketshare.core.model.TunnelMode
 import dev.pocketshare.data.settings.AppSettings
+import dev.pocketshare.runtime.LocalHotspotInfo
+import dev.pocketshare.runtime.LocalHotspotPermissions
 import dev.pocketshare.runtime.Reachability
 import dev.pocketshare.runtime.SharingPhase
 import dev.pocketshare.runtime.SharingState
@@ -123,6 +129,22 @@ fun HomeScreen(
     val brand = LocalBrandColors.current
     var qrLink by remember { mutableStateOf<String?>(null) }
     var showTrafficHistory by remember { mutableStateOf(false) }
+    val hotspotPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted) {
+                SharingService.start(context)
+            } else {
+                showMessage(
+                    UiMessage(
+                        R.string.hotspot_permission_denied,
+                        UiTone.ERROR,
+                        R.string.hotspot_permission_denied_body,
+                    ),
+                )
+            }
+        }
 
     fun copy(link: String?) {
         if (link == null) {
@@ -144,6 +166,18 @@ fun HomeScreen(
             )
         } else {
             shareLink(context, link)
+        }
+    }
+
+    fun startSharing() {
+        val needsHotspotPermission =
+            settings.tunnelMode == TunnelMode.LOCAL &&
+                settings.localHotspot &&
+                !LocalHotspotPermissions.granted(context)
+        if (needsHotspotPermission) {
+            hotspotPermissionLauncher.launch(LocalHotspotPermissions.required())
+        } else {
+            SharingService.start(context)
         }
     }
 
@@ -174,13 +208,22 @@ fun HomeScreen(
                 online = network.online,
                 traffic = traffic,
                 onMobileData = network.online && !network.isWifi,
-                onStart = { SharingService.start(context) },
+                onStart = { startSharing() },
                 onStop = { SharingService.stop(context) },
                 onCopy = ::copy,
                 onShare = ::share,
                 onShowQr = { link -> qrLink = link },
                 onOpenTrafficHistory = { showTrafficHistory = true },
             )
+        }
+
+        if (state.mode == TunnelMode.LOCAL &&
+            state.isSharing &&
+            (state.localHotspot != null || state.hotspotError != null)
+        ) {
+            item {
+                LocalHotspotCard(info = state.localHotspot, error = state.hotspotError)
+            }
         }
 
         item {
@@ -282,6 +325,126 @@ fun HomeScreen(
 }
 
 @Composable
+private fun LocalHotspotCard(
+    info: LocalHotspotInfo?,
+    error: String?,
+) {
+    val brand = LocalBrandColors.current
+    if (info == null) {
+        if (error == null) return
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = brand.warningContainer,
+                    contentColor = brand.onWarningContainer,
+                ),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WifiOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.home_hotspot_failed_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        return
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.WifiTethering,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.home_hotspot_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                text = stringResource(R.string.home_hotspot_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            info.ssid?.let { ssid ->
+                HotspotValueRow(label = R.string.home_hotspot_ssid, value = ssid)
+            } ?: Text(
+                text = stringResource(R.string.home_hotspot_ssid_unknown),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            info.password?.let { password ->
+                HotspotValueRow(label = R.string.home_hotspot_password, value = password)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HotspotValueRow(
+    @StringRes label: Int,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(86.dp),
+        )
+        SelectionContainer(modifier = Modifier.weight(1f)) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
 private fun HeroCard(
     state: SharingState,
     settings: AppSettings,
@@ -365,7 +528,12 @@ private fun HeroCard(
                     R.string.home_status_running_body
                 }
             reconnecting != null -> R.string.home_status_reconnecting_body
-            state.phase == SharingPhase.STARTING -> R.string.home_status_starting_body
+            state.phase == SharingPhase.STARTING ->
+                if (state.mode == TunnelMode.LOCAL) {
+                    R.string.home_status_starting_local_body
+                } else {
+                    R.string.home_status_starting_body
+                }
             state.phase == SharingPhase.STOPPING -> R.string.home_status_stopping_body
             else -> R.string.home_status_stopped_body
         }
