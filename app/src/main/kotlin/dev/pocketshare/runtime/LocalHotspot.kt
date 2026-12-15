@@ -26,17 +26,14 @@ class LocalHotspotException(
 
 /** Permission that Android requires before an app may start a local-only hotspot. */
 object LocalHotspotPermissions {
-    fun required(): String {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    fun required(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.NEARBY_WIFI_DEVICES
         } else {
             Manifest.permission.ACCESS_FINE_LOCATION
         }
-    }
 
-    fun granted(context: Context): Boolean {
-        return ContextCompat.checkSelfPermission(context, required()) == PackageManager.PERMISSION_GRANTED
-    }
+    fun granted(context: Context): Boolean = ContextCompat.checkSelfPermission(context, required()) == PackageManager.PERMISSION_GRANTED
 }
 
 /**
