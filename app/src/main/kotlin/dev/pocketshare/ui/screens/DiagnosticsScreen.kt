@@ -450,11 +450,13 @@ private fun RuntimeOverview(state: SharingState) {
             }
             Text(
                 text =
-                    if (state.mode == TunnelMode.NAMED) {
-                        stringResource(R.string.named_tunnel_chip)
-                    } else {
-                        stringResource(R.string.quick_tunnel_chip)
-                    },
+                    stringResource(
+                        when (state.mode) {
+                            TunnelMode.NAMED -> R.string.named_tunnel_chip
+                            TunnelMode.QUICK -> R.string.quick_tunnel_chip
+                            TunnelMode.LOCAL -> R.string.local_tunnel_chip
+                        },
+                    ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

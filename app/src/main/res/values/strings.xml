@@ -30,6 +30,7 @@
     <string name="home_start_hint">Create a share, then start the tunnel.</string>
     <string name="home_error_hint">Open Diagnostics to inspect the redacted local log.</string>
     <string name="home_public_url">Public URL</string>
+    <string name="home_local_url">Local address</string>
     <string name="home_active_shares_title">Active shares</string>
     <string name="home_waiting_tunnel">Waiting for Cloudflare to assign a public address…</string>
     <string name="home_quick_actions">Quick share</string>
@@ -38,6 +39,8 @@
     <string name="home_view_all">View all</string>
     <string name="home_more_shares">Show %1$d more</string>
     <string name="home_status_running_body">Anyone with the link can download while this phone stays online.</string>
+    <string name="home_status_local_title">Sharing on this network</string>
+    <string name="home_status_local_body">Open the link on any phone or computer on the same Wi-Fi or hotspot. No internet needed.</string>
     <string name="home_status_stopping_title">Stopping…</string>
     <string name="home_status_stopping_body">Closing the tunnel and the local server.</string>
     <string name="home_status_reconnecting_title">Reconnecting…</string>
@@ -60,6 +63,7 @@
     <string name="status_error">Error</string>
     <string name="quick_tunnel_chip">Quick tunnel</string>
     <string name="named_tunnel_chip">Named tunnel</string>
+    <string name="local_tunnel_chip">Offline share</string>
 
     <string name="action_start">Start sharing</string>
     <string name="action_stop">Stop sharing</string>
@@ -156,6 +160,7 @@
     <string name="error_generic">Something went wrong.</string>
     <string name="error_wifi_only">Wi-Fi only is enabled, so sharing stopped when the phone left Wi-Fi.</string>
     <string name="error_offline">No internet connection. Connect to Wi-Fi or mobile data and try again.</string>
+    <string name="error_local_network_missing">No local network. Connect to Wi-Fi or turn on a hotspot first.</string>
     <string name="error_binary_missing">cloudflared is not bundled for this device architecture, so the tunnel cannot start.</string>
     <string name="error_port_in_use">Port %1$d is already in use. Choose another port in Settings or set 0 for automatic.</string>
 
@@ -167,6 +172,8 @@
     <string name="tunnel_mode_quick_desc">No account needed. The public address changes every start.</string>
     <string name="tunnel_mode_named">Named tunnel</string>
     <string name="tunnel_mode_named_desc">Stable hostname from Cloudflare Zero Trust. Requires a token and a fixed port.</string>
+    <string name="tunnel_mode_local">Offline (local network)</string>
+    <string name="tunnel_mode_local_desc">No internet or account. Others on the same Wi-Fi or hotspot open the link.</string>
     <string name="settings_port">Local port</string>
     <string name="settings_port_hint">0 = random</string>
     <string name="settings_port_note">A named tunnel needs a fixed port that matches the origin configured in the Cloudflare dashboard.</string>

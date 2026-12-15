@@ -51,6 +51,7 @@ Perangkat agresif: Xiaomi HyperOS, Oppo ColorOS, Samsung OneUI.
 | T30| Alamat edge pinned diblokir saat tunnel mulai  | VPN/firewall blokir 7844  | Percobaan pinned berhenti ≤60 detik; percobaan berikutnya tanpa `TUNNEL_EDGE` (log "Using cloudflared edge discovery") dan link pulih tanpa restart aplikasi |
 | T31| Pindah Wi-Fi ↔ seluler ↔ VPN saat tunnel mati | Jaringan berubah          | `TUNNEL_DNS_SERVERS` pada launch berikutnya memakai resolver jaringan baru, bukan resolver lama |
 | T32| Ekspor di HP A → impor di HP B                | Dua perangkat             | Mode, port, hostname + token named tunnel, bahasa, default lengkap; HP B langsung siap tanpa memasukkan token |
+| T33| Mode Offline: mulai berbagi, buka link/QR dari HP lain di Wi-Fi atau hotspot yang sama, tanpa internet | Dua perangkat | Link lokal `http://<ip>:<port>/s/<token>` terbuka di browser penerima; unduhan, pratinjau, dan share berpassword berfungsi; tidak ada proses cloudflared |
 | T33| Impor file JSON ber-BOM / label octet-stream  | Settings                  | Impor berhasil atau pesan gagal jelas; tidak ada nilai setengah tertulis |
 | T34| Quick tunnel + data seluler aktif             | Seluler                   | Satu banner bergantian; kedua pesan terbaca; marquee berjalan |
 | T35| Wi-Fi ↔ seluler saat named tunnel berjalan    | Handover                  | URL tetap; status tidak merah; probe pulih < 1 menit |

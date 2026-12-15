@@ -109,6 +109,9 @@ enum class ShareExpiry(
 enum class TunnelMode {
     QUICK,
     NAMED,
+
+    /** Local network only: no cloudflared process, receivers must be on the same Wi-Fi or hotspot. */
+    LOCAL,
 }
 
 enum class AppLanguage(

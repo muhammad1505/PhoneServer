@@ -59,6 +59,9 @@ object CloudflaredCommand {
                                 add(resolver)
                             }
                     }
+
+                TunnelMode.LOCAL ->
+                    error("Local mode does not start cloudflared")
             }
 
         val environment =

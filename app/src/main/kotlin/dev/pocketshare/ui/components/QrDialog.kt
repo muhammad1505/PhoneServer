@@ -93,6 +93,7 @@ private fun generateQr(
 @Composable
 fun QrDialog(
     link: String,
+    linkLabel: Int = if (link.startsWith("http://")) R.string.home_local_url else R.string.home_public_url,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -210,7 +211,7 @@ fun QrDialog(
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Text(
-                                text = stringResource(R.string.home_public_url).uppercase(),
+                                text = stringResource(linkLabel).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 letterSpacing = 0.8.sp,

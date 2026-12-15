@@ -156,7 +156,8 @@ fun HomeScreen(
             BrandHeader(subtitle = stringResource(R.string.app_tagline))
         }
 
-        val mobileDataActive = network.online && !network.isWifi && state.isSharing
+        val mobileDataActive =
+            network.online && !network.isWifi && state.isSharing && state.mode != TunnelMode.LOCAL
         if (mobileDataActive || settings.tunnelMode == TunnelMode.QUICK) {
             item {
                 ConnectionNoticeBanner(
@@ -208,7 +209,7 @@ fun HomeScreen(
             }
         }
 
-        if (state.isSharing && !network.online) {
+        if (state.isSharing && !network.online && state.mode != TunnelMode.LOCAL) {
             item {
                 InfoCard(
                     text = R.string.home_offline_warning,
@@ -265,7 +266,11 @@ fun HomeScreen(
     }
 
     qrLink?.let { link ->
-        QrDialog(link = link, onDismiss = { qrLink = null })
+        QrDialog(
+            link = link,
+            linkLabel = if (state.mode == TunnelMode.LOCAL) R.string.home_local_url else R.string.home_public_url,
+            onDismiss = { qrLink = null },
+        )
     }
 
     if (showTrafficHistory) {
@@ -337,7 +342,12 @@ private fun HeroCard(
         when {
             offline -> R.string.home_status_offline_title
             degraded -> R.string.home_status_degraded_title
-            running -> R.string.home_status_running_title
+            running ->
+                if (state.mode == TunnelMode.LOCAL) {
+                    R.string.home_status_local_title
+                } else {
+                    R.string.home_status_running_title
+                }
             reconnecting != null -> R.string.home_status_reconnecting_title
             state.phase == SharingPhase.STARTING -> R.string.home_status_starting_title
             state.phase == SharingPhase.STOPPING -> R.string.home_status_stopping_title
@@ -348,7 +358,12 @@ private fun HeroCard(
         when {
             offline -> R.string.home_status_offline_body
             degraded -> R.string.home_status_degraded_body
-            running -> R.string.home_status_running_body
+            running ->
+                if (state.mode == TunnelMode.LOCAL) {
+                    R.string.home_status_local_body
+                } else {
+                    R.string.home_status_running_body
+                }
             reconnecting != null -> R.string.home_status_reconnecting_body
             state.phase == SharingPhase.STARTING -> R.string.home_status_starting_body
             state.phase == SharingPhase.STOPPING -> R.string.home_status_stopping_body
@@ -425,14 +440,7 @@ private fun HeroCard(
                     background = brand.heroGlass,
                 ) {
                     Text(
-                        text =
-                            stringResource(
-                                if (settings.tunnelMode == TunnelMode.NAMED) {
-                                    R.string.named_tunnel_chip
-                                } else {
-                                    R.string.quick_tunnel_chip
-                                },
-                            ),
+                        text = stringResource(tunnelModeChip(settings.tunnelMode)),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -452,7 +460,18 @@ private fun HeroCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = brand.heroContentMuted,
                 )
-                HeroLinkBox(link = link, onCopy = { onCopy(link) })
+                HeroLinkBox(
+                    link = link,
+                    label =
+                        stringResource(
+                            if (state.mode == TunnelMode.LOCAL) {
+                                R.string.home_local_url
+                            } else {
+                                R.string.home_public_url
+                            },
+                        ),
+                    onCopy = { onCopy(link) },
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -553,13 +572,9 @@ private fun HeroCard(
             if (state.localPort != null) {
                 Text(
                     text =
-                        (
-                            if (settings.tunnelMode == TunnelMode.NAMED) {
-                                stringResource(R.string.named_tunnel_chip)
-                            } else {
-                                stringResource(R.string.quick_tunnel_chip)
-                            }
-                        ) + " · " + stringResource(R.string.home_local_port, state.localPort ?: 0),
+                        stringResource(tunnelModeChip(settings.tunnelMode)) +
+                            " · " +
+                            stringResource(R.string.home_local_port, state.localPort ?: 0),
                     style = MaterialTheme.typography.labelSmall,
                     color = brand.heroContentMuted,
                 )
@@ -776,6 +791,7 @@ private fun HeroChip(
 @Composable
 private fun HeroLinkBox(
     link: String,
+    label: String,
     onCopy: () -> Unit,
 ) {
     val brand = LocalBrandColors.current
@@ -794,7 +810,7 @@ private fun HeroLinkBox(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.home_public_url).uppercase(),
+                    text = label.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = brand.heroContentMuted,
                     letterSpacing = 0.7.sp,
@@ -1017,5 +1033,12 @@ private fun ActiveShareRow(
         }
     }
 }
+
+private fun tunnelModeChip(mode: TunnelMode): Int =
+    when (mode) {
+        TunnelMode.QUICK -> R.string.quick_tunnel_chip
+        TunnelMode.NAMED -> R.string.named_tunnel_chip
+        TunnelMode.LOCAL -> R.string.local_tunnel_chip
+    }
 
 private const val NOTICE_ROTATE_MILLIS = 6_000L

@@ -30,6 +30,7 @@
     <string name="home_start_hint">Buat berbagi, lalu mulai tunnel.</string>
     <string name="home_error_hint">Buka Diagnostik untuk memeriksa log lokal yang sudah disamarkan.</string>
     <string name="home_public_url">URL publik</string>
+    <string name="home_local_url">Alamat lokal</string>
     <string name="home_active_shares_title">Berbagi aktif</string>
     <string name="home_waiting_tunnel">Menunggu Cloudflare memberikan alamat publik…</string>
     <string name="home_quick_actions">Berbagi cepat</string>
@@ -38,6 +39,8 @@
     <string name="home_view_all">Lihat semua</string>
     <string name="home_more_shares">Tampilkan %1$d lagi</string>
     <string name="home_status_running_body">Siapa pun yang memiliki tautan dapat mengunduh selama ponsel ini online.</string>
+    <string name="home_status_local_title">Berbagi di jaringan ini</string>
+    <string name="home_status_local_body">Buka tautan di ponsel atau komputer lain di Wi-Fi atau hotspot yang sama. Tidak perlu internet.</string>
     <string name="home_status_stopping_title">Menghentikan…</string>
     <string name="home_status_stopping_body">Menutup tunnel dan server lokal.</string>
     <string name="home_status_reconnecting_title">Menyambung ulang…</string>
@@ -60,6 +63,7 @@
     <string name="status_error">Kesalahan</string>
     <string name="quick_tunnel_chip">Quick tunnel</string>
     <string name="named_tunnel_chip">Named tunnel</string>
+    <string name="local_tunnel_chip">Berbagi offline</string>
 
     <string name="action_start">Mulai berbagi</string>
     <string name="action_stop">Hentikan berbagi</string>
@@ -154,6 +158,7 @@
     <string name="error_generic">Terjadi kesalahan.</string>
     <string name="error_wifi_only">Mode Hanya Wi-Fi aktif, jadi berbagi berhenti saat ponsel keluar dari Wi-Fi.</string>
     <string name="error_offline">Tidak ada koneksi internet. Sambungkan ke Wi-Fi atau data seluler lalu coba lagi.</string>
+    <string name="error_local_network_missing">Tidak ada jaringan lokal. Sambungkan ke Wi-Fi atau aktifkan hotspot dulu.</string>
     <string name="error_binary_missing">cloudflared tidak tersedia untuk arsitektur perangkat ini, sehingga tunnel tidak dapat dimulai.</string>
     <string name="error_port_in_use">Port %1$d sudah dipakai. Pilih port lain di Pengaturan atau isi 0 untuk otomatis.</string>
 
@@ -165,6 +170,8 @@
     <string name="tunnel_mode_quick_desc">Tanpa akun. Alamat publik berubah setiap kali dimulai.</string>
     <string name="tunnel_mode_named">Named tunnel</string>
     <string name="tunnel_mode_named_desc">Hostname tetap dari Cloudflare Zero Trust. Memerlukan token dan port tetap.</string>
+    <string name="tunnel_mode_local">Offline (jaringan lokal)</string>
+    <string name="tunnel_mode_local_desc">Tanpa internet atau akun. Perangkat lain di Wi-Fi atau hotspot yang sama dapat membuka tautan.</string>
     <string name="settings_port">Port lokal</string>
     <string name="settings_port_hint">0 = acak</string>
     <string name="settings_port_note">Named tunnel memerlukan port tetap yang cocok dengan origin di dashboard Cloudflare.</string>

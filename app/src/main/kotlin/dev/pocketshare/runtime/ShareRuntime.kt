@@ -136,6 +136,10 @@ class ShareRuntime @Inject constructor(
             networkMonitor.generation.collect {
                 val current = mutableState.value
                 if (!current.isSharing) return@collect
+                if (current.mode == TunnelMode.LOCAL) {
+                    refreshLocalUrl()
+                    return@collect
+                }
                 setReachability(Reachability.UNKNOWN)
                 stopProbe()
                 if (networkMonitor.status.value.online) restartProbe()
@@ -148,6 +152,7 @@ class ShareRuntime @Inject constructor(
                 val violation =
                     settings.wifiOnly &&
                         mutableState.value.isSharing &&
+                        mutableState.value.mode != TunnelMode.LOCAL &&
                         network.online &&
                         !network.isWifi
                 if (!violation) {
@@ -211,41 +216,54 @@ class ShareRuntime @Inject constructor(
         mutableState.value = SharingState(phase = SharingPhase.STARTING, mode = settings.tunnelMode)
 
         val network = networkMonitor.status.value
-        if (!network.online) {
-            mutableState.value =
-                SharingState(
-                    phase = SharingPhase.ERROR,
-                    mode = settings.tunnelMode,
-                    error = context.getString(R.string.error_offline),
-                )
-            return
-        }
-        if (settings.wifiOnly && network.online && !network.isWifi) {
-            mutableState.value =
-                SharingState(
-                    phase = SharingPhase.ERROR,
-                    mode = settings.tunnelMode,
-                    error = context.getString(R.string.error_wifi_only),
-                )
-            return
-        }
-        if (cloudflaredRuntime.binary == null) {
-            mutableState.value =
-                SharingState(
-                    phase = SharingPhase.ERROR,
-                    mode = settings.tunnelMode,
-                    error = context.getString(R.string.error_binary_missing),
-                )
-            return
+        val localMode = settings.tunnelMode == TunnelMode.LOCAL
+        if (localMode) {
+            if (LocalNetwork.ipv4Address() == null) {
+                mutableState.value =
+                    SharingState(
+                        phase = SharingPhase.ERROR,
+                        mode = settings.tunnelMode,
+                        error = context.getString(R.string.error_local_network_missing),
+                    )
+                return
+            }
+        } else {
+            if (!network.online) {
+                mutableState.value =
+                    SharingState(
+                        phase = SharingPhase.ERROR,
+                        mode = settings.tunnelMode,
+                        error = context.getString(R.string.error_offline),
+                    )
+                return
+            }
+            if (settings.wifiOnly && network.online && !network.isWifi) {
+                mutableState.value =
+                    SharingState(
+                        phase = SharingPhase.ERROR,
+                        mode = settings.tunnelMode,
+                        error = context.getString(R.string.error_wifi_only),
+                    )
+                return
+            }
+            if (cloudflaredRuntime.binary == null) {
+                mutableState.value =
+                    SharingState(
+                        phase = SharingPhase.ERROR,
+                        mode = settings.tunnelMode,
+                        error = context.getString(R.string.error_binary_missing),
+                    )
+                return
+            }
         }
 
         var pendingServer: PocketShareServer? = null
         val failure =
             runCatching {
-                val namedSettings = namedTunnelRepository.settings.first()
                 var namedToken: String? = null
                 var hostname: String? = null
                 if (settings.tunnelMode == TunnelMode.NAMED) {
+                    val namedSettings = namedTunnelRepository.settings.first()
                     if (settings.port == 0) {
                         throw ConfigurationProblem(context.getString(R.string.named_requires_port))
                     }
@@ -257,12 +275,15 @@ class ShareRuntime @Inject constructor(
                             ?: throw ConfigurationProblem(context.getString(R.string.token_required))
                 }
 
-                val bindHost = if (settings.allowLanAccess) "0.0.0.0" else "127.0.0.1"
+                // Offline mode exists to receive connections from other devices, so it always
+                // listens on every interface. Receivers use plain HTTP, so Secure cookies would
+                // be dropped by the browser and password-protected shares could never unlock.
+                val bindHost = if (localMode || settings.allowLanAccess) "0.0.0.0" else "127.0.0.1"
                 val serverConfig =
                     ServerConfig(
                         bindHost = bindHost,
                         port = settings.port,
-                        secureCookies = true,
+                        secureCookies = !localMode,
                     )
                 val dependencies =
                     ServerDependencies(
@@ -286,15 +307,22 @@ class ShareRuntime @Inject constructor(
                         error = null,
                     )
 
-                tunnel.start(
-                    TunnelRequest(
-                        mode = settings.tunnelMode,
-                        localPort = port,
-                        namedToken = namedToken,
-                        hostname = hostname,
-                        dnsServers = cloudflaredRuntime.dnsServers(),
-                    ),
-                )
+                if (localMode) {
+                    val address =
+                        LocalNetwork.ipv4Address()
+                            ?: throw ConfigurationProblem(context.getString(R.string.error_local_network_missing))
+                    onLocalStarted(port, address)
+                } else {
+                    tunnel.start(
+                        TunnelRequest(
+                            mode = settings.tunnelMode,
+                            localPort = port,
+                            namedToken = namedToken,
+                            hostname = hostname,
+                            dnsServers = cloudflaredRuntime.dnsServers(),
+                        ),
+                    )
+                }
                 logger.info(TAG, "Sharing started with ${settings.tunnelMode} tunnel on port $port")
             }.exceptionOrNull()
 
@@ -444,6 +472,34 @@ class ShareRuntime @Inject constructor(
     }
 
     private fun retainedPublicUrl(state: SharingState): String? = if (state.mode == TunnelMode.NAMED) state.publicUrl else null
+
+    private fun onLocalStarted(
+        port: Int,
+        address: String,
+    ) {
+        mutableState.value =
+            mutableState.value.copy(
+                phase = SharingPhase.RUNNING,
+                publicUrl = "http://$address:$port",
+                tunnelStatus = TunnelStatus.Stopped(),
+                error = null,
+                startedAtEpochMs = mutableState.value.startedAtEpochMs ?: clock.millis(),
+                reachability = Reachability.UNKNOWN,
+            )
+        scheduleAutoStop()
+    }
+
+    /** Keeps the local link usable when the phone moves to another Wi-Fi network or hotspot. */
+    private fun refreshLocalUrl() {
+        val current = mutableState.value
+        if (current.mode != TunnelMode.LOCAL || current.phase != SharingPhase.RUNNING) return
+        val port = current.localPort ?: return
+        val address = LocalNetwork.ipv4Address() ?: return
+        val url = "http://$address:$port"
+        if (current.publicUrl != url) {
+            mutableState.update { it.copy(publicUrl = url) }
+        }
+    }
 
     /**
      * Requests `/healthz` through the public URL, which is the only way to see an edge error

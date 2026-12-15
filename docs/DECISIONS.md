@@ -233,6 +233,17 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 - CI memakai nama task Gradle yang benar (`detekt`, `:app:lint`), membangun `bundleRelease`,
   dan mendekode keystore rilis dari secret base64 sebelum `assembleRelease`.
 
+## M15: Mode berbagi offline (jaringan lokal)
+
+- **Mode ketiga `TunnelMode.LOCAL`**: server lokal diikat ke `0.0.0.0`, cloudflared tidak
+  dijalankan, dan link berisi `http://<ip-lokal>:<port>`. Tidak memerlukan internet; pengguna
+  menyediakan Wi-Fi yang sama atau hotspot sendiri.
+- **IP lokal** diambil dari antarmuka non-seluler (`wlan`, `ap`, `swlan`, `eth`, `wifi`) lewat
+  `LocalNetwork.ipv4Address()`; alamat diperbarui saat jaringan berpindah.
+- **Cookie sesi** tidak memakai flag `Secure` di mode lokal karena browser menolak cookie
+  `Secure` di HTTP biasa; share berpassword tetap bisa dibuka.
+- **Batas**: mode ini belum membuat hotspot otomatis dan belum memakai Wi-Fi Direct.
+
 ## Risiko tersisa yang harus diverifikasi di perangkat nyata
 
 1. **DNS cloudflared cepat di jaringan seluler** — dokumentasikan hasil field test.

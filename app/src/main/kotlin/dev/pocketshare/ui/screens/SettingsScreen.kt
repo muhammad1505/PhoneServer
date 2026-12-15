@@ -247,15 +247,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 icon = Icons.Outlined.Cloud,
                 title = stringResource(R.string.settings_tunnel),
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     ModeSegment(
                         mode = TunnelMode.QUICK,
                         selected = selectedMode == TunnelMode.QUICK,
                         onClick = { selectedMode = TunnelMode.QUICK },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     ModeSegment(
                         mode = TunnelMode.NAMED,
@@ -264,7 +264,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             selectedMode = TunnelMode.NAMED
                             if (portText.isBlank()) portText = "8080"
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    ModeSegment(
+                        mode = TunnelMode.LOCAL,
+                        selected = selectedMode == TunnelMode.LOCAL,
+                        onClick = { selectedMode = TunnelMode.LOCAL },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -367,7 +373,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         if (previewHostname == null || !(namedTunnel.hasToken || tokenInput.isNotBlank())) {
                             DomainSetupNote()
                         }
-                    } else {
+                    } else if (selectedMode == TunnelMode.QUICK) {
                         if (namedTunnel.hostname.isBlank()) {
                             DomainTeaserRow(
                                 onSetUp = {
@@ -953,7 +959,12 @@ private fun ModeSegment(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = if (mode == TunnelMode.QUICK) Icons.Outlined.Bolt else Icons.Outlined.Language,
+                    imageVector =
+                        when (mode) {
+                            TunnelMode.QUICK -> Icons.Outlined.Bolt
+                            TunnelMode.NAMED -> Icons.Outlined.Language
+                            TunnelMode.LOCAL -> Icons.Outlined.Lan
+                        },
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                 )
@@ -961,10 +972,10 @@ private fun ModeSegment(
                 Text(
                     text =
                         stringResource(
-                            if (mode == TunnelMode.QUICK) {
-                                R.string.tunnel_mode_quick
-                            } else {
-                                R.string.tunnel_mode_named
+                            when (mode) {
+                                TunnelMode.QUICK -> R.string.tunnel_mode_quick
+                                TunnelMode.NAMED -> R.string.tunnel_mode_named
+                                TunnelMode.LOCAL -> R.string.tunnel_mode_local
                             },
                         ),
                     style = MaterialTheme.typography.titleSmall,
@@ -976,10 +987,10 @@ private fun ModeSegment(
             Text(
                 text =
                     stringResource(
-                        if (mode == TunnelMode.QUICK) {
-                            R.string.tunnel_mode_quick_desc
-                        } else {
-                            R.string.tunnel_mode_named_desc
+                        when (mode) {
+                            TunnelMode.QUICK -> R.string.tunnel_mode_quick_desc
+                            TunnelMode.NAMED -> R.string.tunnel_mode_named_desc
+                            TunnelMode.LOCAL -> R.string.tunnel_mode_local_desc
                         },
                     ),
                 style = MaterialTheme.typography.labelSmall,
