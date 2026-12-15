@@ -27,7 +27,7 @@ object CloudflaredCommand {
                 .mapNotNull(::edgeAddress)
                 .distinct()
                 .take(MAX_EDGE_ADDRESSES)
-        val command =
+        val command: List<String> =
             when (request.mode) {
                 TunnelMode.QUICK ->
                     buildList {
