@@ -61,15 +61,14 @@ private fun hotspotInterfaceRank(lowerName: String): Int =
         else -> -1
     }
 
-private fun wlanInterfaceIndex(lowerName: String): Int =
-    lowerName.removePrefix("wlan").takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+private fun wlanInterfaceIndex(lowerName: String): Int = lowerName.removePrefix("wlan").takeWhile { it.isDigit() }.toIntOrNull() ?: 0
 
 internal fun pickLocalIpv4(
     candidates: List<LocalIpv4>,
     preferHotspot: Boolean,
-): String? =
-    candidates
-        .sortedWith(
+): String? {
+    val sorted =
+        candidates.sortedWith(
             compareBy(
                 { candidate -> interfacePriority(candidate.interfaceName, preferHotspot) },
                 { candidate -> addressPriority(candidate.address) },
@@ -77,8 +76,8 @@ internal fun pickLocalIpv4(
                 { candidate -> candidate.address },
             ),
         )
-        .firstOrNull()
-        ?.address
+    return sorted.firstOrNull()?.address
+}
 
 private fun interfacePriority(
     interfaceName: String,
