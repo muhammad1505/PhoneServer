@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "1.1.10",
+      "date": "2026-12-16",
+      "title": "Offline links open on other phones",
+      "title_id": "Tautan offline terbuka di ponsel lain",
+      "highlights": [
+        "In Offline mode, the link and QR code now use the hotspot's own address. Another phone that joins the hotspot can open the link, not just the phone that shares.",
+        "Pocket Share waits for the hotspot address before it shows the link, so the first link you see is the one the other device can reach.",
+        "When the phone also stays on a Wi-Fi network while the hotspot runs, the app no longer publishes that Wi-Fi address."
+      ],
+      "highlights_id": [
+        "Di mode Offline, tautan dan kode QR kini memakai alamat hotspot sendiri. Ponsel lain yang tersambung ke hotspot bisa membuka tautan, bukan hanya ponsel yang berbagi.",
+        "Pocket Share menunggu alamat hotspot muncul sebelum menampilkan tautan, jadi tautan pertama yang Anda lihat adalah yang bisa dibuka perangkat lain.",
+        "Saat ponsel tetap tersambung ke Wi-Fi sambil menyalakan hotspot, aplikasi tidak lagi menampilkan alamat Wi-Fi itu."
+      ]
+    },
+    {
       "version": "1.1.9",
       "date": "2026-12-15",
       "title": "Scan to join and update inside the app",
