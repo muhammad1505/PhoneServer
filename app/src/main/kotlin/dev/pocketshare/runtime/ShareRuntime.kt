@@ -318,6 +318,7 @@ class ShareRuntime @Inject constructor(
                     )
 
                 if (localMode) {
+                    val previousAddress = LocalNetwork.ipv4Address()
                     val hotspotResult = if (settings.localHotspot) localHotspot.start() else null
                     val hotspot = hotspotResult?.getOrNull()
                     var hotspotError: String? = null
@@ -327,10 +328,13 @@ class ShareRuntime @Inject constructor(
                         hotspotError = hotspotFailureMessage(hotspotFailure)
                     }
                     val address =
-                        awaitLocalAddress(if (hotspot != null) LOCAL_ADDRESS_WAIT_MILLIS else 0L)
-                            ?: throw ConfigurationProblem(
-                                hotspotError ?: context.getString(R.string.error_local_network_missing),
-                            )
+                        awaitLocalAddress(
+                            timeoutMillis = if (hotspot != null) LOCAL_ADDRESS_WAIT_MILLIS else 0L,
+                            preferHotspot = hotspot != null,
+                            previousAddress = previousAddress,
+                        ) ?: throw ConfigurationProblem(
+                            hotspotError ?: context.getString(R.string.error_local_network_missing),
+                        )
                     onLocalStarted(port, address, hotspot, hotspotError)
                 } else {
                     tunnel.start(
@@ -529,15 +533,31 @@ class ShareRuntime @Inject constructor(
         scope.launch { refreshLocalUrl() }
     }
 
-    private suspend fun awaitLocalAddress(timeoutMillis: Long): String? {
-        var address = LocalNetwork.ipv4Address()
-        if (address != null || timeoutMillis <= 0) return address
-        val deadline = clock.millis() + timeoutMillis
-        while (address == null && clock.millis() < deadline) {
-            delay(LOCAL_ADDRESS_POLL_MILLIS)
-            address = LocalNetwork.ipv4Address()
+    private suspend fun awaitLocalAddress(
+        timeoutMillis: Long,
+        preferHotspot: Boolean = false,
+        previousAddress: String? = null,
+    ): String? {
+        if (!preferHotspot) {
+            var address = LocalNetwork.ipv4Address()
+            val deadline = clock.millis() + timeoutMillis
+            while (address == null && clock.millis() < deadline) {
+                delay(LOCAL_ADDRESS_POLL_MILLIS)
+                address = LocalNetwork.ipv4Address()
+            }
+            return address
         }
-        return address
+        val deadline = clock.millis() + timeoutMillis
+        while (true) {
+            LocalNetwork.hotspotIpv4Address()?.let { return it }
+            val general = LocalNetwork.ipv4Address()
+            // If Wi-Fi was the only interface before the hotspot started and its address did not
+            // change, the hotspot is probably on wlan0 itself. Otherwise wait for the AP interface
+            // instead of publishing the Wi-Fi address that hotspot clients cannot reach.
+            if (general != null && general != previousAddress) return general
+            if (clock.millis() >= deadline) return general
+            delay(LOCAL_ADDRESS_POLL_MILLIS)
+        }
     }
 
     private fun hotspotFailureMessage(error: Throwable): String {
@@ -562,7 +582,7 @@ class ShareRuntime @Inject constructor(
         val current = mutableState.value
         if (current.mode != TunnelMode.LOCAL || current.phase != SharingPhase.RUNNING) return
         val port = current.localPort ?: return
-        val address = LocalNetwork.ipv4Address() ?: return
+        val address = LocalNetwork.ipv4Address(preferHotspot = current.localHotspot != null) ?: return
         val url = "http://$address:$port"
         if (current.publicUrl != url) {
             mutableState.update { it.copy(publicUrl = url) }

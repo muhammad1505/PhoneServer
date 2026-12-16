@@ -238,8 +238,10 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 - **Mode ketiga `TunnelMode.LOCAL`**: server lokal diikat ke `0.0.0.0`, cloudflared tidak
   dijalankan, dan link berisi `http://<ip-lokal>:<port>`. Tidak memerlukan internet; pengguna
   menyediakan Wi-Fi yang sama atau hotspot sendiri.
-- **IP lokal** diambil dari antarmuka non-seluler (`wlan`, `ap`, `swlan`, `eth`, `wifi`) lewat
-  `LocalNetwork.ipv4Address()`; alamat diperbarui saat jaringan berpindah.
+- **IP lokal** diambil dari antarmuka non-seluler lewat `LocalNetwork.ipv4Address()`. Saat
+  hotspot aktif, antarmuka AP/hotspot (`ap*`, `swlan*`, `softap*`, `wlan1+`) diprioritaskan di
+  atas `wlan0` Wi-Fi biasa, dan link menunggu antarmuka hotspot muncul agar perangkat klien tidak
+  diberi alamat Wi-Fi yang tidak bisa mereka jangkau. Alamat diperbarui saat jaringan berpindah.
 - **Cookie sesi** tidak memakai flag `Secure` di mode lokal karena browser menolak cookie
   `Secure` di HTTP biasa; share berpassword tetap bisa dibuka.
 - **Batas**: mode ini belum memakai Wi-Fi Direct.
