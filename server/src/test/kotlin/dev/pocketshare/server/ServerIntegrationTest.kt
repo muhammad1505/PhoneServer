@@ -30,6 +30,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -653,8 +654,10 @@ class ServerIntegrationTest {
             val page = client.get("/s/$token") { header(HttpHeaders.AcceptEncoding, "gzip") }
             assertEquals(HttpStatusCode.OK, page.status)
             assertEquals("gzip", page.headers[HttpHeaders.ContentEncoding])
+            val bytes = page.bodyAsBytes()
+            val stream = GZIPInputStream(bytes.inputStream())
             val html =
-                java.util.zip.GZIPInputStream(page.bodyAsBytes().inputStream())
+                stream
                     .bufferedReader()
                     .readText()
             assertTrue(html.contains("hello.txt"))
@@ -692,7 +695,11 @@ class ServerIntegrationTest {
                     header(HttpHeaders.ContentType, "application/x-www-form-urlencoded")
                     setBody("password=correct+horse")
                 }
-            val lanCookie = lan.headers.getAll(HttpHeaders.SetCookie).orEmpty().first { it.startsWith("ps_session=") }
+            val lanCookie =
+                lan.headers
+                    .getAll(HttpHeaders.SetCookie)
+                    .orEmpty()
+                    .first { it.startsWith("ps_session=") }
             assertFalse(lanCookie.contains("Secure"))
 
             val tunnel =
@@ -702,7 +709,10 @@ class ServerIntegrationTest {
                     setBody("password=correct+horse")
                 }
             val tunnelCookie =
-                tunnel.headers.getAll(HttpHeaders.SetCookie).orEmpty().first { it.startsWith("ps_session=") }
+                tunnel.headers
+                    .getAll(HttpHeaders.SetCookie)
+                    .orEmpty()
+                    .first { it.startsWith("ps_session=") }
             assertTrue(tunnelCookie.contains("; Secure"))
         }
 
