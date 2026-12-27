@@ -108,8 +108,7 @@ class SafShareContentSource @Inject constructor(
     private fun cachedEntry(
         share: ShareRecord,
         entryId: String,
-    ): ResolvedEntry? =
-        synchronized(cache) {
+    ): ResolvedEntry? = synchronized(cache) {
             val cached = cache[share.id]?.takeIf { it.filesKey == filesKey(share) } ?: return null
             cached.entries.firstOrNull { it.entry.id == entryId }
         }
