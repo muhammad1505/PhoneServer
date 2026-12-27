@@ -36,7 +36,6 @@ import io.ktor.server.routing.routing
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore as CoroutineSemaphore
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 import java.io.ByteArrayOutputStream
@@ -52,6 +51,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
 import kotlin.math.min
+import kotlinx.coroutines.sync.Semaphore as CoroutineSemaphore
 
 fun Application.pocketShareModule(dependencies: ServerDependencies) {
     val service = PublicShareService(dependencies)
@@ -992,8 +992,10 @@ private class PublicShareService(
     private fun isPdf(
         mime: String,
         name: String,
-    ): Boolean =
-        mime.lowercase(Locale.ROOT) == "application/pdf" || name.lowercase(Locale.ROOT).endsWith(".pdf")
+    ): Boolean {
+        return mime.lowercase(Locale.ROOT) == "application/pdf" ||
+            name.lowercase(Locale.ROOT).endsWith(".pdf")
+    }
 
     private fun documentPreviewHtml(
         mime: String,
@@ -1205,8 +1207,7 @@ private class PublicShareService(
         return if (share == null || !matches) null else share
     }
 
-    private suspend fun resolveAvailable(token: String): ShareRecord? =
-        findShare(token)?.takeIf { it.isAvailable(clock.millis()) }
+    private suspend fun resolveAvailable(token: String): ShareRecord? = findShare(token)?.takeIf { it.isAvailable(clock.millis()) }
 
     private fun hasValidSession(
         call: ApplicationCall,
@@ -1344,8 +1345,7 @@ private class PublicShareService(
             forwarded.split(',').any { it.trim().equals("https", ignoreCase = true) }
     }
 
-    private fun secureCookieSuffix(call: ApplicationCall): String =
-        if (config.secureCookies && requestIsHttps(call)) "; Secure" else ""
+    private fun secureCookieSuffix(call: ApplicationCall): String = if (config.secureCookies && requestIsHttps(call)) "; Secure" else ""
 
     private suspend fun ApplicationCall.respondRedirectToShare(token: String) {
         response.headers.append(HttpHeaders.Location, "/s/$token")
@@ -1764,10 +1764,40 @@ private class PublicShareService(
         const val GZIP_MIN_BYTES = 512
         val COMPRESSED_EXTENSIONS =
             listOf(
-                ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".avif",
-                ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".3gp",
-                ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".zip", ".7z", ".rar",
-                ".gz", ".xz", ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".apk",
+                ".jpg",
+                ".jpeg",
+                ".png",
+                ".gif",
+                ".webp",
+                ".heic",
+                ".heif",
+                ".avif",
+                ".mp4",
+                ".m4v",
+                ".mov",
+                ".mkv",
+                ".webm",
+                ".avi",
+                ".3gp",
+                ".mp3",
+                ".m4a",
+                ".aac",
+                ".ogg",
+                ".opus",
+                ".flac",
+                ".zip",
+                ".7z",
+                ".rar",
+                ".gz",
+                ".xz",
+                ".pdf",
+                ".docx",
+                ".xlsx",
+                ".pptx",
+                ".odt",
+                ".ods",
+                ".odp",
+                ".apk",
             )
         const val THUMBNAIL_CACHE_ENTRIES = 96
         const val THUMBNAIL_CACHE_MAX_ENTRY_BYTES = 256 * 1024
