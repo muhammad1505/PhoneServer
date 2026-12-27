@@ -72,7 +72,7 @@ export POCKETSHARE_KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-`versionCode` dan `versionName` otomatis dari variabel `POCKETSHARE_VERSION_CODE` dan `POCKETSHARE_VERSION_NAME`; tanpa keduanya digunakan `10110` dan `1.1.10`. Rilis APK dipisah per ABI (`arm64-v8a` dan `x86_64`); pembaruan di aplikasi memilih APK yang cocok dengan HP.
+`versionCode` dan `versionName` otomatis dari variabel `POCKETSHARE_VERSION_CODE` dan `POCKETSHARE_VERSION_NAME`; tanpa keduanya digunakan `10111` dan `1.1.11`. Rilis APK dipisah per ABI (`arm64-v8a` dan `x86_64`); pembaruan di aplikasi memilih APK yang cocok dengan HP.
 
 ## Keamanan
 

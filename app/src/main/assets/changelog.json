@@ -1,6 +1,30 @@
 {
   "releases": [
     {
+      "version": "1.1.11",
+      "date": "2026-12-27",
+      "title": "Steadier sharing and smaller downloads",
+      "title_id": "Berbagi lebih stabil dan unduhan lebih kecil",
+      "highlights": [
+        "When you remove a file from a share, the link to that file stops working right away instead of waiting for the old list to expire.",
+        "Large folders now load in pages of 100 items, so the share page opens faster and still shows the full total.",
+        "Photo thumbnails load in a queue and are cached by the browser, so folders with many photos no longer fail with 503 errors. PDF previews also open inline on the share page.",
+        "Download limits stay correct when a visitor plays a video or audio file, opens a PDF, or resumes a download, and the same visitor is no longer locked out.",
+        "Password-protected shares now open over a local network (HTTP) as well as through a Cloudflare tunnel (HTTPS).",
+        "Sharing keeps running through long screen-off sessions. When sharing stops because of an error, the notification stays so you can see why, and Diagnostics no longer reads log files while you are on another screen.",
+        "The in-app updater downloads the APK that matches your phone's processor. Release APKs are split by architecture, so each download is smaller. The splash animation is removed and a startup profile is added for a faster launch."
+      ],
+      "highlights_id": [
+        "Saat Anda mengeluarkan file dari share, tautan ke file itu langsung tidak berlaku tanpa menunggu daftar lama kedaluwarsa.",
+        "Folder besar kini dimuat per halaman berisi 100 item, jadi halaman share terbuka lebih cepat dan tetap menampilkan jumlah total.",
+        "Thumbnail foto dimuat dalam antrean dan di-cache oleh browser, sehingga folder berisi banyak foto tidak lagi gagal dengan error 503. Pratinjau PDF juga terbuka langsung di halaman share.",
+        "Batas unduhan tetap benar saat pengunjung memutar video atau audio, membuka PDF, atau melanjutkan unduhan, dan pengunjung yang sama tidak lagi terkunci.",
+        "Share berpassword kini bisa dibuka lewat jaringan lokal (HTTP) maupun lewat tunnel Cloudflare (HTTPS).",
+        "Berbagi tetap berjalan selama sesi panjang dengan layar mati. Saat berbagi berhenti karena error, notifikasinya tetap ada agar alasannya terlihat, dan Diagnostics tidak lagi membaca file log saat Anda berada di layar lain.",
+        "Pembaruan di dalam aplikasi mengunduh APK yang cocok dengan prosesor ponsel. APK rilis dipisah per arsitektur, jadi setiap unduhan lebih kecil. Animasi splash dihapus dan profil startup ditambahkan agar aplikasi lebih cepat dibuka."
+      ]
+    },
+    {
       "version": "1.1.10",
       "date": "2026-12-16",
       "title": "Offline links open on other phones",

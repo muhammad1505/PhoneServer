@@ -11,13 +11,13 @@ val releaseVersionCode =
         .environmentVariable("POCKETSHARE_VERSION_CODE")
         .orNull
         ?.toIntOrNull()
-        ?: 10110
+        ?: 10111
 val releaseVersionName =
     providers
         .environmentVariable("POCKETSHARE_VERSION_NAME")
         .orNull
         ?.takeIf { it.isNotBlank() }
-        ?: "1.1.10"
+        ?: "1.1.11"
 
 val releaseKeystorePath = providers.environmentVariable("POCKETSHARE_KEYSTORE").orNull
 val releaseKeystorePassword = providers.environmentVariable("POCKETSHARE_KEYSTORE_PASSWORD").orNull
