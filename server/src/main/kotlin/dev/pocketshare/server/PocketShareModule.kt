@@ -989,8 +989,12 @@ private class PublicShareService(
         return if (lower == "application/pdf" || fileName.endsWith(".pdf")) "document-pdf" else "document-text"
     }
 
-    private fun isPdf(mime: String, name: String): Boolean = mime.lowercase(Locale.ROOT) == "application/pdf" ||
-        name.lowercase(Locale.ROOT).endsWith(".pdf")
+    private fun isPdf(
+        mime: String,
+        name: String,
+    ): Boolean =
+        mime.lowercase(Locale.ROOT) == "application/pdf" ||
+            name.lowercase(Locale.ROOT).endsWith(".pdf")
 
     private fun documentPreviewHtml(
         mime: String,
