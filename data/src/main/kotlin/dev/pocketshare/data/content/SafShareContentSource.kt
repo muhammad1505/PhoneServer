@@ -116,8 +116,7 @@ class SafShareContentSource @Inject constructor(
     }
 
     /** Editing a share replaces its file list; a listing built for the old list must not survive. */
-    private fun filesKey(share: ShareRecord): List<Pair<String, String>> =
-        share.files.map { it.uri to it.name }
+    private fun filesKey(share: ShareRecord): List<Pair<String, String>> = share.files.map { it.uri to it.name }
 
     private fun openResolved(resolved: ResolvedEntry): OpenedContent? =
         try {
