@@ -23,6 +23,10 @@ val releaseKeystorePath = providers.environmentVariable("POCKETSHARE_KEYSTORE").
 val releaseKeystorePassword = providers.environmentVariable("POCKETSHARE_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("POCKETSHARE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("POCKETSHARE_KEY_PASSWORD").orNull
+// AGP fails bundleRelease with "Multiple shrunk-resources files found" when ABI splits and
+// resource shrinking are both on. The AAB stays universal, so turn splits off for that build.
+val bundleBuild =
+    providers.gradleProperty("pocketshare.bundle").orNull?.toBoolean() ?: false
 val releaseSigningReady =
     listOf(
         releaseKeystorePath,
@@ -50,7 +54,7 @@ android {
     // architecture. The in-app updater picks the APK that matches the device.
     splits {
         abi {
-            isEnable = true
+            isEnable = !bundleBuild
             reset()
             include("arm64-v8a", "x86_64")
             isUniversalApk = false

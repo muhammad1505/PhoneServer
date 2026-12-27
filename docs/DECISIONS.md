@@ -315,7 +315,8 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
   ringkasan folder tetap menghitung seluruh listing.
 - **APK per ABI + updater ABI-aware.** Rilis memuat `PocketShare-<versi>-arm64-v8a.apk` dan
   `-x86_64.apk`; updater memilih aset sesuai `Build.SUPPORTED_ABIS` dan menolak APK arsitektur
-  lain. AAB tetap universal.
+  lain. AAB tetap universal; `bundleRelease` dijalankan dengan `-Ppocketshare.bundle=true` agar
+  split ABI mati saat membangun AAB (AGP menolak split + resource shrinking untuk bundle).
 - **Pulse status di graphicsLayer.** Animasi titik status berjalan di layer, bukan recomposition
   tiap frame. Splash animasi dihapus agar cold start lebih cepat; Baseline Profile kecil ditambahkan.
 

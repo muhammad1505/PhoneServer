@@ -73,7 +73,8 @@ export POCKETSHARE_KEY_PASSWORD=...
 export POCKETSHARE_VERSION_CODE=10101   # MAJOR*10000 + MINOR*100 + PATCH untuk 1.1.1
 export POCKETSHARE_VERSION_NAME="1.1.1"
 
-./gradlew assembleRelease bundleRelease
+./gradlew assembleRelease
+./gradlew bundleRelease -Ppocketshare.bundle=true
 apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 aapt2 dump badging app/build/outputs/apk/release/app-release.apk | grep -E '^sdkVersion|^targetSdkVersion|^package:'
 unzip -l app/build/outputs/apk/release/app-release.apk | grep libcloudflared
@@ -174,7 +175,8 @@ export POCKETSHARE_KEY_ALIAS="$keyAlias"
 export POCKETSHARE_KEY_PASSWORD="$keyPassword"
 export POCKETSHARE_VERSION_CODE=10101   # MAJOR*10000 + MINOR*100 + PATCH untuk 1.1.1
 export POCKETSHARE_VERSION_NAME="1.1.1"
-./gradlew assembleRelease bundleRelease
+./gradlew assembleRelease
+./gradlew bundleRelease -Ppocketshare.bundle=true
 ```
 
 Setiap perubahan kode mengharuskan build ulang; fingerprint artifact akan berubah.

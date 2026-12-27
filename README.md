@@ -59,7 +59,8 @@ binary diabaikan oleh `.gitignore` agar build CI konsisten. Detail patch dan che
 ./gradlew assembleDebug                                  # APK debug
 ./gradlew :core:test :server:test :tunnel:test :app:testDebugUnitTest
 ./gradlew ktlintCheck detekt :app:lint                    # check-only
-./gradlew assembleRelease bundleRelease                  # perlu keystore (lihat Bawah)
+./gradlew assembleRelease                                # APK per ABI; perlu keystore (lihat Bawah)
+./gradlew bundleRelease -Ppocketshare.bundle=true        # AAB universal; perlu keystore
 ```
 
 ### Release produksi

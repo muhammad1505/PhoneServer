@@ -161,8 +161,8 @@ jobs:
           echo "POCKETSHARE_KEYSTORE=$RUNNER_TEMP/pocketshare.jks" >> "$GITHUB_ENV"
         shell: bash
 
-      - name: Release build
-        run: ./gradlew assembleRelease bundleRelease
+      - name: Release build (split APKs)
+        run: ./gradlew assembleRelease
         env:
           POCKETSHARE_KEYSTORE_PASSWORD: ${{ secrets.POCKETSHARE_KEYSTORE_PASSWORD }}
           POCKETSHARE_KEY_ALIAS: ${{ secrets.POCKETSHARE_KEY_ALIAS }}
@@ -193,6 +193,25 @@ jobs:
           unzip -l "${x86_64_apk}" | grep -q 'lib/x86_64/libcloudflared.so'
         shell: bash
 
+      - name: Stage split APK assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          arm64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1)
+          x86_64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*x86_64*.apk' | head -n 1)
+          [ -n "${arm64_apk}" ] && [ -n "${x86_64_apk}" ]
+          cp "${arm64_apk}" "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}-arm64-v8a.apk"
+          cp "${x86_64_apk}" "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}-x86_64.apk"
+
+      - name: Release build (app bundle)
+        run: ./gradlew bundleRelease -Ppocketshare.bundle=true
+        env:
+          POCKETSHARE_KEYSTORE_PASSWORD: ${{ secrets.POCKETSHARE_KEYSTORE_PASSWORD }}
+          POCKETSHARE_KEY_ALIAS: ${{ secrets.POCKETSHARE_KEY_ALIAS }}
+          POCKETSHARE_KEY_PASSWORD: ${{ secrets.POCKETSHARE_KEY_PASSWORD }}
+        shell: bash
+
       # Each release would otherwise leave its APK/AAB in Actions storage forever. Drop artifacts
       # from earlier runs (any workflow) so the repository stays far below the storage quota.
       - name: Delete older workflow artifacts
@@ -210,20 +229,14 @@ jobs:
           )
         shell: bash
 
-      # Gradle writes app-release.apk / app-release.aab. The previous globs asked for
-      # app-release-*.apk and *.aab, matched nothing, and v1.1.1 shipped with zero downloads.
-      # Assets are renamed with the version and attached to the release itself instead of being
-      # uploaded as workflow artifacts, so they do not consume Actions storage.
-      - name: Stage release assets
+      # Gradle writes app-release.aab. The previous globs asked for app-release-*.apk and *.aab,
+      # matched nothing, and v1.1.1 shipped with zero downloads. Assets are renamed with the
+      # version and attached to the release itself instead of workflow artifacts, so they do not
+      # consume Actions storage.
+      - name: Stage app bundle asset
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          arm64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1)
-          x86_64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*x86_64*.apk' | head -n 1)
-          [ -n "${arm64_apk}" ] && [ -n "${x86_64_apk}" ]
-          cp "${arm64_apk}" "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}-arm64-v8a.apk"
-          cp "${x86_64_apk}" "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}-x86_64.apk"
           cp app/build/outputs/bundle/release/app-release.aab "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}.aab"
           ls -lh release-assets
 
