@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.os.Build
 import dev.pocketshare.core.image.EncodedImage
 import dev.pocketshare.core.image.ImageTransformer
 import java.io.ByteArrayInputStream
@@ -28,6 +29,14 @@ class AndroidImageTransformer : ImageTransformer {
         val options =
             BitmapFactory.Options().apply {
                 inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, maxDimension)
+                // JPEG has no transparency, so half-size color channels are lossless for the
+                // re-encoded preview and halve the memory used while decoding large photos.
+                inPreferredConfig =
+                    if (bounds.outMimeType == "image/jpeg") {
+                        Bitmap.Config.RGB_565
+                    } else {
+                        Bitmap.Config.ARGB_8888
+                    }
             }
         val decoded = BitmapFactory.decodeByteArray(source, 0, source.size, options) ?: return null
         val rotated = applyExifRotation(source, decoded)
@@ -108,17 +117,33 @@ class AndroidImageTransformer : ImageTransformer {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun encode(
         bitmap: Bitmap,
         quality: Int,
     ): EncodedImage {
         val output = ByteArrayOutputStream()
-        return if (bitmap.hasAlpha()) {
+        if (bitmap.hasAlpha()) {
+            // Screenshots and logos carry transparency. WebP keeps the alpha channel and is
+            // far smaller than PNG.
+            val format =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    Bitmap.CompressFormat.WEBP
+                }
+            val compressed =
+                runCatching {
+                    bitmap.compress(format, quality.coerceIn(60, 95), output)
+                }.getOrDefault(false)
+            if (compressed && output.size() > 0) {
+                return EncodedImage(output.toByteArray(), "image/webp")
+            }
+            output.reset()
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-            EncodedImage(output.toByteArray(), "image/png")
-        } else {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), output)
-            EncodedImage(output.toByteArray(), "image/jpeg")
+            return EncodedImage(output.toByteArray(), "image/png")
         }
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), output)
+        return EncodedImage(output.toByteArray(), "image/jpeg")
     }
 }

@@ -59,6 +59,14 @@ Perangkat agresif: Xiaomi HyperOS, Oppo ColorOS, Samsung OneUI.
 | T37| Mode Offline + hotspot otomatis: mulai berbagi, HP lain pindai QR Wi-Fi hotspot lalu buka link/QR | Dua perangkat | Hotspot aktif; QR Wi-Fi dan SSID tampil di Home; HP lain tersambung otomatis lewat kamera; kata sandi tersembunyi dan tombol intip menampilkan/menyembunyikannya; link terbuka di penerima; hotspot mati saat berbagi berhenti; tanpa izin Wi-Fi muncul pesan jelas |
 | T38| Pembaruan di dalam aplikasi: buka grup Pembaruan di Pengaturan saat rilis lebih baru tersedia, unduh, lalu pasang | Perangkat + rilis lebih baru | Status menampilkan versi baru; unduh berprogres; tombol Pasang membuka izin sumber tidak dikenal bila perlu lalu installer sistem; aplikasi terpasang dengan versi baru |
 | T39| Mode Offline + hotspot otomatis sambil ponsel tetap tersambung Wi-Fi: mulai berbagi, buka link/QR dari HP lain yang tersambung ke hotspot | Dua perangkat | Link dan QR memakai IP antarmuka hotspot (bukan IP Wi-Fi biasa); link terbuka dan unduhan/pratinjau berfungsi di HP penerima |
+| T40| Edit share file (keluarkan satu file), lalu buka link langsung ke file yang dikeluarkan | Browser | File yang dikeluarkan 404; file lain tetap bisa diunduh tanpa menunggu cache habis |
+| T41| Share dengan batas unduhan 1: buka pemutar video/audio, lalu putar; dan unduh file besar yang di-resume | Dua perangkat + browser | Pemutar dan `?raw=1`/Range berikutnya tetap jalan; hitungan unduhan tetap 1; pengunjung baru ditolak |
+| T42| Folder berisi banyak foto (ratusan): buka halaman share di HP lain | HP penerima | Semua thumbnail tampil tanpa 503; memori tetap wajar; URL thumbnail sama saat halaman dibuka ulang dan respons punya `Cache-Control` singkat |
+| T43| Mode tunnel + Izinkan akses LAN: buka share berpassword lewat IP LAN (HTTP), lalu lewat link tunnel (HTTPS) | Dua perangkat | Keduanya bisa unlock; cookie LAN tanpa `Secure`, cookie tunnel dengan `Secure` |
+| T44| Hentikan berbagi karena error (mis. mode Wi-Fi only terlanggar atau tunnel gagal total) | Perangkat | Notifikasi error tetap ada dan bisa ditutup, berisi alasan; berhenti manual tetap menghapus notifikasi |
+| T45| Share berisi folder besar >100 item; buka halaman share, pindah halaman berikutnya/sebelumnya; unduh ZIP | Browser | Hanya 100 item per halaman; ringkasan folder menghitung seluruh file; tombol sebelumnya/berikutnya bekerja; ZIP tetap berisi semua file |
+| T46| Buka Diagnostics lalu pindah tab dan matikan layar; cek log/CPU; sesi panjang layar mati >24 jam | Perangkat | File log tidak lagi dibaca tiap detik setelah pindah tab; sesi tetap aktif dan jaringan tidak putus saat layar mati lama |
+| T47| Pembaruan di aplikasi setelah rilis APK per ABI tersedia | Perangkat arm64 | Updater mengunduh APK `arm64-v8a`, bukan APK arsitektur lain; aplikasi terpasang dengan versi baru |
 
 ## Hasil uji
 

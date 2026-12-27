@@ -18,7 +18,9 @@ import dev.pocketshare.tunnel.CloudflaredRuntime
 import dev.pocketshare.ui.UiMessage
 import dev.pocketshare.ui.UiTone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +28,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -55,11 +62,7 @@ class DiagnosticsViewModel @Inject constructor(
 ) : ViewModel() {
     val runtimeState = runtime.state
 
-    private val mutableFacts = MutableStateFlow(DiagnosticsFacts("?", null, false, "-", "-", false, false, false, 0))
-    val facts: StateFlow<DiagnosticsFacts> = mutableFacts.asStateFlow()
-
-    private val mutableLog = MutableStateFlow("")
-    val log: StateFlow<String> = mutableLog.asStateFlow()
+    private val initialFacts = DiagnosticsFacts("?", null, false, "-", "-", false, false, false, 0)
 
     private val mutableMessages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages = mutableMessages.asSharedFlow()
@@ -67,36 +70,59 @@ class DiagnosticsViewModel @Inject constructor(
     private val mutableLive = MutableStateFlow(true)
     val live: StateFlow<Boolean> = mutableLive.asStateFlow()
 
-    private val mutableNow = MutableStateFlow(System.currentTimeMillis())
-    val now: StateFlow<Long> = mutableNow.asStateFlow()
+    private val refreshToken = MutableStateFlow(0L)
 
-    val activeShares: StateFlow<Int> =
-        combine(shareRepository.shares, mutableNow) { shares, at ->
-            shares.count { it.state(at) == ShareState.ACTIVE }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-
-    init {
-        refresh()
-        viewModelScope.launch {
-            var ticks = 0
-            while (isActive) {
+    // These tickers live inside WhileSubscribed flows. Once the Diagnostics screen is left, the
+    // upstream stops after the grace period, so the log file is no longer read every second in
+    // the background.
+    private val secondTicker: Flow<Unit> =
+        flow {
+            while (currentCoroutineContext().isActive) {
+                emit(Unit)
                 delay(LIVE_INTERVAL_MS)
-                mutableNow.value = System.currentTimeMillis()
-                if (!mutableLive.value) continue
-                mutableLog.value = readLogText()
-                ticks++
-                if (ticks % FACT_REFRESH_TICKS == 0) {
-                    refreshFacts()
-                }
             }
         }
-    }
+
+    private val liveTicker: Flow<Unit> = secondTicker.filter { mutableLive.value }
+
+    private val factTicker: Flow<Unit> =
+        flow {
+            while (currentCoroutineContext().isActive) {
+                emit(Unit)
+                delay(LIVE_INTERVAL_MS * FACT_REFRESH_TICKS)
+            }
+        }
+
+    private val manualRefresh: Flow<Unit> =
+        refreshToken
+            .drop(1)
+            .map { Unit }
+
+    val log: StateFlow<String> =
+        merge(liveTicker, manualRefresh)
+            .map { readLogText() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), "")
+
+    val facts: StateFlow<DiagnosticsFacts> =
+        merge(factTicker.filter { mutableLive.value }, manualRefresh)
+            .map { readFacts() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), initialFacts)
+
+    val now: StateFlow<Long> =
+        flow {
+            while (currentCoroutineContext().isActive) {
+                emit(System.currentTimeMillis())
+                delay(LIVE_INTERVAL_MS)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), System.currentTimeMillis())
+
+    val activeShares: StateFlow<Int> =
+        combine(shareRepository.shares, now) { shares, at ->
+            shares.count { it.state(at) == ShareState.ACTIVE }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0)
 
     fun refresh() {
-        viewModelScope.launch {
-            refreshFacts()
-            mutableLog.value = readLogText()
-        }
+        refreshToken.value = System.currentTimeMillis()
     }
 
     fun setLive(enabled: Boolean) {
@@ -125,34 +151,30 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun refreshFacts() {
-        val facts = withContext(Dispatchers.IO) { readFacts() }
-        mutableFacts.value = facts
-    }
-
     private suspend fun readLogText(): String =
         withContext(Dispatchers.IO) {
             logger.recentLines(MAX_LOG_LINES).ifBlank { context.getString(R.string.diag_logs_empty) }
         }
 
-    private fun readFacts(): DiagnosticsFacts {
-        val caBundle = File(context.filesDir, "cloudflared/ca-bundle.pem")
-        val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
-        val power = context.getSystemService(PowerManager::class.java)
-        val batteryUnrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) ?: false
-        val dns = cloudflaredRuntime.dnsServers()
-        return DiagnosticsFacts(
-            appVersion = appVersion(),
-            binaryPath = cloudflaredRuntime.binary?.absolutePath,
-            binaryPresent = cloudflaredRuntime.binary != null,
-            cloudflaredVersion = cloudflaredRuntime.versionLabel,
-            dnsServers = if (dns.isEmpty()) "-" else dns.joinToString(", "),
-            caBundlePresent = caBundle.isFile && caBundle.length() > 0,
-            notificationsEnabled = notifications,
-            batteryUnrestricted = batteryUnrestricted,
-            logSizeBytes = logger.sizeBytes(),
-        )
-    }
+    private suspend fun readFacts(): DiagnosticsFacts =
+        withContext(Dispatchers.IO) {
+            val caBundle = File(context.filesDir, "cloudflared/ca-bundle.pem")
+            val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            val power = context.getSystemService(PowerManager::class.java)
+            val batteryUnrestricted = power?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+            val dns = cloudflaredRuntime.dnsServers()
+            DiagnosticsFacts(
+                appVersion = appVersion(),
+                binaryPath = cloudflaredRuntime.binary?.absolutePath,
+                binaryPresent = cloudflaredRuntime.binary != null,
+                cloudflaredVersion = cloudflaredRuntime.versionLabel,
+                dnsServers = if (dns.isEmpty()) "-" else dns.joinToString(", "),
+                caBundlePresent = caBundle.isFile && caBundle.length() > 0,
+                notificationsEnabled = notifications,
+                batteryUnrestricted = batteryUnrestricted,
+                logSizeBytes = logger.sizeBytes(),
+            )
+        }
 
     @Suppress("DEPRECATION")
     private fun appVersion(): String =
@@ -167,5 +189,6 @@ class DiagnosticsViewModel @Inject constructor(
         const val MAX_LOG_LINES = 400
         const val LIVE_INTERVAL_MS = 1_000L
         const val FACT_REFRESH_TICKS = 5
+        const val STOP_TIMEOUT_MS = 5_000L
     }
 }

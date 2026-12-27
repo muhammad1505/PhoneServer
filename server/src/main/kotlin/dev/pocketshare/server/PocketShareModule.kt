@@ -3,7 +3,9 @@ package dev.pocketshare.server
 import dev.pocketshare.core.http.FileNames
 import dev.pocketshare.core.http.RangeParser
 import dev.pocketshare.core.http.RangeSelection
+import dev.pocketshare.core.image.ImageTransformer
 import dev.pocketshare.core.model.ShareRecord
+import dev.pocketshare.core.model.ShareState
 import dev.pocketshare.core.security.RateLimiter
 import dev.pocketshare.core.security.SessionTokenSigner
 import dev.pocketshare.core.security.TokenGenerator
@@ -22,7 +24,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.plugins.statuspages.exception
-import io.ktor.server.request.receiveText
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
@@ -31,18 +33,21 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore as CoroutineSemaphore
 import kotlinx.coroutines.withContext
+import kotlinx.io.readByteArray
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URLDecoder
-import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.Semaphore
 import java.util.zip.Deflater
+import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
@@ -88,6 +93,8 @@ fun Application.pocketShareModule(dependencies: ServerDependencies) {
     }
 }
 
+private const val THUMBNAIL_BROWSER_CACHE_SECONDS = 300
+
 private val SecurityHeaders =
     createApplicationPlugin("PocketShareSecurityHeaders") {
         onCall { call ->
@@ -97,7 +104,15 @@ private val SecurityHeaders =
             // Previews are framed by our own share page, never by another origin.
             call.response.headers.append("X-Frame-Options", "SAMEORIGIN")
             call.response.headers.append("Cross-Origin-Resource-Policy", "same-origin")
-            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            // List thumbnails use a stable URL, so the browser may keep them for a few minutes.
+            // Everything else, including share pages and downloads, stays uncached.
+            val cacheControl =
+                if (call.request.queryParameters["thumb"] != null) {
+                    "private, max-age=$THUMBNAIL_BROWSER_CACHE_SECONDS"
+                } else {
+                    "no-store"
+                }
+            call.response.headers.append(HttpHeaders.CacheControl, cacheControl)
         }
     }
 
@@ -131,6 +146,7 @@ private class PublicShareService(
     private val generalPolicy = RateLimiter.Policy(config.generalRequestsPerMinute, 60_000L)
     private val passwordPolicy = RateLimiter.Policy(config.passwordAttemptsPerWindow, config.passwordWindowMillis)
     private val downloadGate = Semaphore(config.maxConcurrentDownloads)
+    private val imageGate = CoroutineSemaphore(IMAGE_DECODE_CONCURRENCY)
 
     suspend fun handlePage(
         call: ApplicationCall,
@@ -142,7 +158,8 @@ private class PublicShareService(
             respondHtml(call, renderer.renderUnlock(language(call), share.token, wrongPassword = false))
             return
         }
-        renderSharePage(call, share)
+        val page = call.request.queryParameters["page"]?.toIntOrNull() ?: 1
+        renderSharePage(call, share, page)
     }
 
     suspend fun handleUnlock(
@@ -178,21 +195,18 @@ private class PublicShareService(
         }
 
         val body =
-            try {
-                call.receiveText()
-            } catch (error: BadRequestException) {
-                logger.warn("Http", "Unable to read unlock form", error)
-                respondPlain(call, HttpStatusCode.BadRequest, "Bad Request")
-                return
-            } catch (error: IOException) {
-                logger.warn("Http", "Unable to read unlock form", error)
-                respondPlain(call, HttpStatusCode.BadRequest, "Bad Request")
-                return
+            when (val read = readLimitedForm(call, config.maxFormBytes)) {
+                is FormBody.Ok -> String(read.bytes, Charsets.UTF_8)
+                FormBody.TooLarge -> {
+                    respondPlain(call, HttpStatusCode.PayloadTooLarge, "Payload Too Large")
+                    return
+                }
+
+                FormBody.Failed -> {
+                    respondPlain(call, HttpStatusCode.BadRequest, "Bad Request")
+                    return
+                }
             }
-        if (body.length > config.maxFormBytes) {
-            respondPlain(call, HttpStatusCode.PayloadTooLarge, "Payload Too Large")
-            return
-        }
         val password = parseFormValue(body, "password")
         val verified =
             password != null &&
@@ -224,9 +238,19 @@ private class PublicShareService(
         entryId: String,
     ) {
         if (!call.enforceGeneralLimits()) return
-        val share = resolveAvailable(token) ?: return respondNotFound(call)
-        if (!authorizeDownload(call, share)) return
+        val share = findShare(token) ?: return respondNotFound(call)
         if (entryId.isBlank() || entryId.length > 128) return respondNotFound(call)
+        // Range and resume requests for a file already counted carry its download ticket. They
+        // stay valid after the last slot is used, so a single file can still be fetched.
+        val ticketed = hasValidDownloadTicket(call, share, entryId)
+        val permitted =
+            when (share.state(clock.millis())) {
+                ShareState.ACTIVE -> true
+                ShareState.EXHAUSTED -> ticketed
+                ShareState.EXPIRED, ShareState.REVOKED -> false
+            }
+        if (!permitted) return respondNotFound(call)
+        if (!authorizeDownload(call, share)) return
         if (!downloadGate.tryAcquire()) {
             respondBusy(call)
             return
@@ -253,12 +277,13 @@ private class PublicShareService(
                 return
             }
 
-            if (!store.tryReserveDownload(share.id, clock.millis())) {
+            if (!ticketed && !store.tryReserveDownload(share.id, clock.millis())) {
                 closeQuietly(opened.stream)
                 opened = null
                 respondNotFound(call)
                 return
             }
+            if (!ticketed) setDownloadTicket(call, share, entryId)
 
             val contentType = safeContentType(opened.mimeType)
             val disposition = attachmentDisposition(opened.name)
@@ -407,19 +432,72 @@ private class PublicShareService(
         entryId: String,
     ) {
         if (!call.enforceGeneralLimits()) return
-        val share = resolveAvailable(token) ?: return respondNotFound(call)
-        if (!authorizeDownload(call, share)) return
+        val share = findShare(token) ?: return respondNotFound(call)
         if (entryId.isBlank() || entryId.length > 128) return respondNotFound(call)
+        // A player, thumbnail or PDF frame that was already opened keeps working after the last
+        // download slot is spent; a fresh request still needs an active share.
+        val state = share.state(clock.millis())
+        val continuation =
+            hasValidPlaybackTicket(call, share, entryId) ||
+                hasValidThumbnailToken(call, share, entryId)
+        val permitted =
+            when (state) {
+                ShareState.ACTIVE -> true
+                ShareState.EXHAUSTED -> continuation
+                ShareState.EXPIRED, ShareState.REVOKED -> false
+            }
+        if (!permitted) return respondNotFound(call)
+        if (!authorizeDownload(call, share)) return
 
         val entry = findEntry(call, share, entryId) ?: return
         // Embed mode drops the page chrome so the share page can show the preview in its dialog.
         val embed = call.request.queryParameters["embed"] == "1"
+        val safeToken = FileNames.encodePathSegment(share.token)
+        val encodedId = FileNames.encodePathSegment(entry.id)
 
         // Documents are wrapped so the browser never executes shared markup directly.
         if (isDocument(entry.mimeType, entry.name)) {
+            if (isPdf(entry.mimeType, entry.name)) {
+                if (call.request.queryParameters["raw"] == "1") {
+                    // Chrome on Android shows an empty frame for data: PDF URLs. A same-origin
+                    // URL opens the system PDF viewer instead.
+                    val ticketed = hasValidPlaybackTicket(call, share, entryId)
+                    if (!ticketed &&
+                        (!share.isAvailable(clock.millis()) || !store.tryReserveDownload(share.id, clock.millis()))
+                    ) {
+                        respondNotFound(call)
+                        return
+                    }
+                    if (!ticketed) setPlaybackTicket(call, share, entryId)
+                    streamPreviewAsset(call, share, entryId, inline = true, playback = true, alreadyCounted = true)
+                    return
+                }
+                val declaredSize = entry.sizeBytes
+                if (declaredSize != null && declaredSize > config.maxPreviewDocumentBytes) {
+                    respondPlain(call, HttpStatusCode.PayloadTooLarge, "Document too large to preview")
+                    return
+                }
+                val ticketed = hasValidPlaybackTicket(call, share, entryId)
+                if (!ticketed && !store.tryReserveDownload(share.id, clock.millis())) {
+                    respondNotFound(call)
+                    return
+                }
+                setPlaybackTicket(call, share, entryId)
+                respondHtml(
+                    call,
+                    renderer.renderPreview(
+                        language = language(call),
+                        title = entry.name,
+                        bodyClass = "document-pdf",
+                        bodyHtml = "<iframe class=\"doc-frame\" src=\"/s/$safeToken/preview/$encodedId?raw=1\"></iframe>",
+                        downloadHref = "/s/$safeToken/download/$encodedId",
+                        backHref = "/s/$safeToken",
+                        embed = embed,
+                    ),
+                )
+                return
+            }
             val bytes = readAllForPreview(call, share, entryId) ?: return
-            val safeToken = FileNames.encodePathSegment(share.token)
-            val encodedId = FileNames.encodePathSegment(entry.id)
             respondHtml(
                 call,
                 renderer.renderPreview(
@@ -437,8 +515,6 @@ private class PublicShareService(
 
         val mediaKind = mediaKindOf(entry.mimeType, entry.name)
         if (mediaKind != MediaKind.OTHER) {
-            val safeToken = FileNames.encodePathSegment(share.token)
-            val encodedId = FileNames.encodePathSegment(entry.id)
             val directHref = "/s/$safeToken/preview/$encodedId"
             // Images render straight from this URL so thumbnails and shares keep working without
             // JavaScript. Players get a small shell page whose media element asks for ?raw=1,
@@ -446,7 +522,8 @@ private class PublicShareService(
             if (mediaKind != MediaKind.IMAGE && call.request.queryParameters["raw"] != "1") {
                 // Opening the player is the viewing act: it consumes one download and hands the
                 // media element a ticket so the follow-up range requests stay free.
-                if (!store.tryReserveDownload(share.id, clock.millis())) {
+                val ticketed = hasValidPlaybackTicket(call, share, entryId)
+                if (!ticketed && !store.tryReserveDownload(share.id, clock.millis())) {
                     respondNotFound(call)
                     return
                 }
@@ -500,31 +577,89 @@ private class PublicShareService(
         val transformer = imageTransformer ?: return
         val thumbnail = hasValidThumbnailToken(call, share, entryId)
         if (thumbnail) {
-            val cached = cachedThumbnail(share, entryId)
-            if (cached != null) {
-                call.response.headers.append(HttpHeaders.ContentDisposition, inlineDisposition(cached.name))
-                call.respondBytes(cached.bytes, ContentType.parse(cached.mimeType), HttpStatusCode.OK)
+            cachedThumbnail(share, entryId)?.let { cached ->
+                respondCachedThumbnail(call, cached)
                 return
             }
+            // List thumbnails queue on the image gate instead of taking download slots. A photo
+            // folder fires many thumbnail requests together, and rejecting the overflow broke
+            // images with 503; the gate also bounds how many images decode at once.
+            imageGate.acquire()
+            try {
+                val cached = cachedThumbnail(share, entryId)
+                if (cached != null) {
+                    respondCachedThumbnail(call, cached)
+                    return
+                }
+                val outcome = prepareOptimizedImage(share, entryId, transformer, thumbnail = true)
+                deliverImageOutcome(call, share, entryId, outcome, thumbnail = true)
+            } finally {
+                imageGate.release()
+            }
+            return
         }
         if (!downloadGate.tryAcquire()) {
             respondBusy(call)
             return
         }
+        try {
+            imageGate.acquire()
+            val outcome =
+                try {
+                    prepareOptimizedImage(share, entryId, transformer, thumbnail = false)
+                } finally {
+                    imageGate.release()
+                }
+            deliverImageOutcome(call, share, entryId, outcome, thumbnail = false)
+        } finally {
+            downloadGate.release()
+        }
+    }
+
+    private suspend fun respondCachedThumbnail(
+        call: ApplicationCall,
+        cached: CachedThumbnail,
+    ) {
+        call.response.headers.append(HttpHeaders.ContentDisposition, inlineDisposition(cached.name))
+        call.respondBytes(cached.bytes, ContentType.parse(cached.mimeType), HttpStatusCode.OK)
+    }
+
+    private sealed interface ImageOutcome {
+        data class Ready(
+            val bytes: ByteArray,
+            val contentType: ContentType,
+            val name: String,
+        ) : ImageOutcome
+
+        data class Missing(
+            val error: Throwable? = null,
+            val unavailable: Boolean = false,
+        ) : ImageOutcome
+
+        data object TooLarge : ImageOutcome
+    }
+
+    private suspend fun prepareOptimizedImage(
+        share: ShareRecord,
+        entryId: String,
+        transformer: ImageTransformer,
+        thumbnail: Boolean,
+    ): ImageOutcome {
         var source: ByteArray? = null
         var mimeType = "application/octet-stream"
         var name = entryId
         var oversized = false
         try {
-            val opened = content.open(share, entryId)
-            if (opened == null) {
-                respondNotFound(call)
-                return
-            }
+            val opened = content.open(share, entryId) ?: return ImageOutcome.Missing()
             try {
                 mimeType = opened.mimeType
                 name = opened.name
-                val limit = config.maxPreviewImageBytes
+                val limit =
+                    if (thumbnail) {
+                        config.maxPreviewImageBytes.coerceAtMost(THUMBNAIL_MAX_SOURCE_BYTES)
+                    } else {
+                        config.maxPreviewImageBytes
+                    }
                 val declared = opened.sizeBytes
                 oversized = declared != null && declared > limit
                 if (!oversized) {
@@ -536,35 +671,22 @@ private class PublicShareService(
             }
         } catch (error: ContentUnavailableException) {
             logger.warn("Http", "Content unavailable during preview", error)
-            respondNotFound(call)
-            return
+            return ImageOutcome.Missing(unavailable = true)
         } catch (error: IOException) {
-            respondStreamFailure(call, "Preview failed", error)
-            return
+            return ImageOutcome.Missing(error)
         } catch (error: IllegalStateException) {
-            respondStreamFailure(call, "Preview failed", error)
-            return
-        } finally {
-            downloadGate.release()
+            return ImageOutcome.Missing(error)
         }
 
         val original = source
         if (oversized || original == null) {
             // Too large to decode safely: stream the untouched file instead.
-            streamPreviewAsset(call, share, entryId, inline = true, playback = false, thumbnail = true)
-            return
-        }
-
-        if (!thumbnail && !store.tryReserveDownload(share.id, clock.millis())) {
-            respondNotFound(call)
-            return
+            return ImageOutcome.TooLarge
         }
 
         if (!thumbnail && isAnimatedPng(original)) {
             // APNG can be named .png; re-encoding would keep only the first frame.
-            call.response.headers.append(HttpHeaders.ContentDisposition, inlineDisposition(name))
-            call.respondBytes(original, ContentType.Image.PNG, HttpStatusCode.OK)
-            return
+            return ImageOutcome.Ready(original, ContentType.Image.PNG, name)
         }
 
         val encoded =
@@ -593,8 +715,44 @@ private class PublicShareService(
         if (thumbnail && encoded != null) {
             rememberThumbnail(share, entryId, encoded.bytes, encoded.mimeType, name)
         }
-        call.response.headers.append(HttpHeaders.ContentDisposition, inlineDisposition(name))
-        call.respondBytes(encoded?.bytes ?: original, contentType, HttpStatusCode.OK)
+        return ImageOutcome.Ready(encoded?.bytes ?: original, contentType, name)
+    }
+
+    private suspend fun deliverImageOutcome(
+        call: ApplicationCall,
+        share: ShareRecord,
+        entryId: String,
+        outcome: ImageOutcome,
+        thumbnail: Boolean,
+    ) {
+        when (outcome) {
+            is ImageOutcome.Missing -> {
+                val error = outcome.error
+                when {
+                    outcome.unavailable || error == null -> respondNotFound(call)
+                    else -> respondStreamFailure(call, "Preview failed", error)
+                }
+            }
+
+            ImageOutcome.TooLarge ->
+                streamPreviewAsset(
+                    call = call,
+                    share = share,
+                    entryId = entryId,
+                    inline = true,
+                    playback = false,
+                    thumbnail = thumbnail,
+                )
+
+            is ImageOutcome.Ready -> {
+                if (!thumbnail && !store.tryReserveDownload(share.id, clock.millis())) {
+                    respondNotFound(call)
+                    return
+                }
+                call.response.headers.append(HttpHeaders.ContentDisposition, inlineDisposition(outcome.name))
+                call.respondBytes(outcome.bytes, outcome.contentType, HttpStatusCode.OK)
+            }
+        }
     }
 
     private fun readAtMost(
@@ -621,6 +779,7 @@ private class PublicShareService(
         inline: Boolean,
         playback: Boolean,
         thumbnail: Boolean = false,
+        alreadyCounted: Boolean = false,
     ) {
         if (!downloadGate.tryAcquire()) {
             respondBusy(call)
@@ -647,7 +806,7 @@ private class PublicShareService(
             }
 
             // A playback ticket means this request continues a viewing that was already counted.
-            val ticketed = playback && hasValidPlaybackTicket(call, share, entryId)
+            val ticketed = alreadyCounted || (playback && hasValidPlaybackTicket(call, share, entryId))
             // List thumbnails carry a signed token: they decorate the page, they are not downloads.
             val thumbnailed = thumbnail && hasValidThumbnailToken(call, share, entryId)
             if (!ticketed && !thumbnailed && !store.tryReserveDownload(share.id, clock.millis())) {
@@ -830,6 +989,12 @@ private class PublicShareService(
         return if (lower == "application/pdf" || fileName.endsWith(".pdf")) "document-pdf" else "document-text"
     }
 
+    private fun isPdf(
+        mime: String,
+        name: String,
+    ): Boolean =
+        mime.lowercase(Locale.ROOT) == "application/pdf" || name.lowercase(Locale.ROOT).endsWith(".pdf")
+
     private fun documentPreviewHtml(
         mime: String,
         name: String,
@@ -837,10 +1002,6 @@ private class PublicShareService(
     ): String {
         val lower = mime.lowercase(Locale.ROOT)
         val fileName = name.lowercase(Locale.ROOT)
-        if (lower == "application/pdf" || fileName.endsWith(".pdf")) {
-            val encoded = Base64.getEncoder().encodeToString(bytes)
-            return "<iframe class=\"doc-frame\" src=\"data:application/pdf;base64,$encoded\"></iframe>"
-        }
         if (DocumentText.isSupported(lower, fileName)) {
             DocumentHtml.render(lower, fileName, bytes)?.let { structured ->
                 return "<div class=\"doc-html\">$structured</div>"
@@ -978,6 +1139,7 @@ private class PublicShareService(
     private suspend fun renderSharePage(
         call: ApplicationCall,
         share: ShareRecord,
+        page: Int = 1,
     ) {
         val entries =
             try {
@@ -1005,7 +1167,10 @@ private class PublicShareService(
                 share = share,
                 entries = entries,
                 language = language(call),
-                thumbnailToken = { entryId -> signer.issueScoped(thumbnailScope(share, entryId)) },
+                page = page,
+                // Stable token: the thumbnail URL stays the same between page loads so the
+                // browser can reuse its cache instead of requesting every image again.
+                thumbnailToken = { entryId -> signer.issueStableScoped(thumbnailScope(share, entryId)) },
             ),
         )
     }
@@ -1024,7 +1189,7 @@ private class PublicShareService(
         return false
     }
 
-    private suspend fun resolveAvailable(token: String): ShareRecord? {
+    private suspend fun findShare(token: String): ShareRecord? {
         if (!TokenGenerator.isWellFormed(token)) {
             TokenGenerator.constantTimeMiss(token)
             return null
@@ -1037,10 +1202,11 @@ private class PublicShareService(
             } else {
                 TokenGenerator.constantTimeEquals(share.token, token)
             }
-        if (share == null || !matches) return null
-        if (!share.isAvailable(clock.millis())) return null
-        return share
+        return if (share == null || !matches) null else share
     }
+
+    private suspend fun resolveAvailable(token: String): ShareRecord? =
+        findShare(token)?.takeIf { it.isAvailable(clock.millis()) }
 
     private fun hasValidSession(
         call: ApplicationCall,
@@ -1054,6 +1220,13 @@ private class PublicShareService(
         share: ShareRecord,
         entryId: String,
     ): String = "play:${share.id}:$entryId"
+
+    private fun downloadScope(
+        share: ShareRecord,
+        entryId: String,
+    ): String = "dl:${share.id}:$entryId"
+
+    private fun downloadCookieName(entryId: String): String = "ps_dl_" + Integer.toHexString(entryId.hashCode())
 
     private fun thumbnailScope(
         share: ShareRecord,
@@ -1101,7 +1274,28 @@ private class PublicShareService(
         entryId: String,
     ): Boolean {
         val value = call.request.queryParameters["thumb"] ?: return false
-        return signer.isValidScoped(value, thumbnailScope(share, entryId))
+        return signer.isValidStableScoped(value, thumbnailScope(share, entryId))
+    }
+
+    private fun hasValidDownloadTicket(
+        call: ApplicationCall,
+        share: ShareRecord,
+        entryId: String,
+    ): Boolean {
+        val value = cookieValue(call, downloadCookieName(entryId)) ?: return false
+        return signer.isValidScoped(value, downloadScope(share, entryId))
+    }
+
+    private fun setDownloadTicket(
+        call: ApplicationCall,
+        share: ShareRecord,
+        entryId: String,
+    ) {
+        val value = signer.issueScoped(downloadScope(share, entryId))
+        val cookie =
+            "${downloadCookieName(entryId)}=$value; Path=/s/${share.token}; " +
+                "Max-Age=${config.sessionTtlMillis / 1_000}; HttpOnly; SameSite=Lax${secureCookieSuffix(call)}"
+        call.response.headers.append(HttpHeaders.SetCookie, cookie)
     }
 
     private fun hasValidPlaybackTicket(
@@ -1119,10 +1313,9 @@ private class PublicShareService(
         entryId: String,
     ) {
         val value = signer.issueScoped(playbackScope(share, entryId))
-        val secure = if (config.secureCookies) "; Secure" else ""
         val cookie =
             "$PLAYBACK_COOKIE=$value; Path=/s/${share.token}; " +
-                "Max-Age=${config.sessionTtlMillis / 1_000}; HttpOnly; SameSite=Lax$secure"
+                "Max-Age=${config.sessionTtlMillis / 1_000}; HttpOnly; SameSite=Lax${secureCookieSuffix(call)}"
         call.response.headers.append(HttpHeaders.SetCookie, cookie)
     }
 
@@ -1131,12 +1324,28 @@ private class PublicShareService(
         share: ShareRecord,
     ) {
         val value = signer.issue(share.id)
-        val secure = if (config.secureCookies) "; Secure" else ""
         val cookie =
             "$SESSION_COOKIE=$value; Path=/s/${share.token}; " +
-                "Max-Age=${config.sessionTtlMillis / 1_000}; HttpOnly; SameSite=Lax$secure"
+                "Max-Age=${config.sessionTtlMillis / 1_000}; HttpOnly; SameSite=Lax${secureCookieSuffix(call)}"
         call.response.headers.append(HttpHeaders.SetCookie, cookie)
     }
+
+    /**
+     * Cloudflare Tunnel terminates HTTPS and marks the request with CF-Visitor (or
+     * X-Forwarded-Proto). Requests that arrive directly over LAN HTTP carry neither, so their
+     * cookies must omit Secure; otherwise the browser drops them and password shares never
+     * unlock when LAN access is enabled in tunnel mode.
+     */
+    private fun requestIsHttps(call: ApplicationCall): Boolean {
+        val visitor = call.request.headers["CF-Visitor"]
+        if (!visitor.isNullOrBlank() && visitor.contains("\"https\"", ignoreCase = true)) return true
+        val forwarded = call.request.headers[HttpHeaders.XForwardedProto]
+        return !forwarded.isNullOrBlank() &&
+            forwarded.split(',').any { it.trim().equals("https", ignoreCase = true) }
+    }
+
+    private fun secureCookieSuffix(call: ApplicationCall): String =
+        if (config.secureCookies && requestIsHttps(call)) "; Secure" else ""
 
     private suspend fun ApplicationCall.respondRedirectToShare(token: String) {
         response.headers.append(HttpHeaders.Location, "/s/$token")
@@ -1246,12 +1455,57 @@ private class PublicShareService(
         status: HttpStatusCode = HttpStatusCode.OK,
     ) {
         call.response.headers.append("Content-Security-Policy", CSP)
-        call.respondText(
-            text = html,
-            contentType = ContentType.Text.Html.withCharset(Charsets.UTF_8),
-            status = status,
-        )
+        val htmlType = ContentType.Text.Html.withCharset(Charsets.UTF_8)
+        val bytes = html.toByteArray(Charsets.UTF_8)
+        // Only HTML is compressed; downloads and media must keep their exact bytes and ranges.
+        if (acceptsGzip(call) && bytes.size >= GZIP_MIN_BYTES) {
+            val compressed = withContext(Dispatchers.Default) { gzip(bytes) }
+            call.response.headers.append(HttpHeaders.ContentEncoding, "gzip")
+            call.response.headers.append(HttpHeaders.Vary, HttpHeaders.AcceptEncoding)
+            call.respondBytes(compressed, htmlType, status)
+        } else {
+            call.respondText(text = html, contentType = htmlType, status = status)
+        }
     }
+
+    private fun acceptsGzip(call: ApplicationCall): Boolean =
+        call.request.headers[HttpHeaders.AcceptEncoding]
+            ?.split(',')
+            ?.any { it.trim().substringBefore(';').equals("gzip", ignoreCase = true) } == true
+
+    private fun gzip(bytes: ByteArray): ByteArray {
+        val output = ByteArrayOutputStream(bytes.size)
+        GZIPOutputStream(output).use { it.write(bytes) }
+        return output.toByteArray()
+    }
+
+    private sealed interface FormBody {
+        class Ok(
+            val bytes: ByteArray,
+        ) : FormBody
+
+        data object TooLarge : FormBody
+
+        data object Failed : FormBody
+    }
+
+    private suspend fun readLimitedForm(
+        call: ApplicationCall,
+        limit: Int,
+    ): FormBody =
+        try {
+            // readRemaining stops at limit+1 bytes, so a chunked body without Content-Length
+            // cannot grow past the cap and exhaust memory.
+            val source = withContext(Dispatchers.IO) { call.receiveChannel().readRemaining(limit + 1L) }
+            val bytes = source.readByteArray()
+            if (bytes.size > limit) FormBody.TooLarge else FormBody.Ok(bytes)
+        } catch (error: BadRequestException) {
+            logger.warn("Http", "Unable to read unlock form", error)
+            FormBody.Failed
+        } catch (error: IOException) {
+            logger.warn("Http", "Unable to read unlock form", error)
+            FormBody.Failed
+        }
 
     private suspend fun respondPlain(
         call: ApplicationCall,
@@ -1381,7 +1635,6 @@ private class PublicShareService(
         output: OutputStream,
     ) {
         ZipOutputStream(NonClosingOutputStream(output), Charsets.UTF_8).use { zip ->
-            zip.setLevel(Deflater.DEFAULT_COMPRESSION)
             val usedNames = mutableSetOf<String>()
             entries.forEach { entry ->
                 context.ensureActive()
@@ -1399,6 +1652,9 @@ private class PublicShareService(
                     } ?: return@forEach
                 opened.stream.use { input ->
                     val zipEntry = ZipEntry(FileNames.uniqueZipEntry(entry.relativePath, usedNames))
+                    // Photos, videos and ZIP containers are already compressed; storing them
+                    // saves CPU and battery without making the archive meaningfully larger.
+                    zip.setLevel(if (isAlreadyCompressed(entry)) Deflater.NO_COMPRESSION else Deflater.DEFAULT_COMPRESSION)
                     zip.putNextEntry(zipEntry)
                     copyEntry(context, input, zip)
                     zip.closeEntry()
@@ -1406,6 +1662,20 @@ private class PublicShareService(
             }
             zip.finish()
         }
+    }
+
+    private fun isAlreadyCompressed(entry: SharedEntry): Boolean {
+        val mime = entry.mimeType.lowercase(Locale.ROOT)
+        if (mime.startsWith("image/") ||
+            mime.startsWith("video/") ||
+            mime.startsWith("audio/") ||
+            mime == "application/zip" ||
+            mime == "application/pdf"
+        ) {
+            return true
+        }
+        val name = entry.name.lowercase(Locale.ROOT)
+        return COMPRESSED_EXTENSIONS.any { name.endsWith(it) }
     }
 
     private suspend fun copyEntry(
@@ -1489,6 +1759,16 @@ private class PublicShareService(
         const val PLAYBACK_COOKIE = "ps_play"
         const val THUMBNAIL_MAX_DIMENSION = 320
         const val THUMBNAIL_QUALITY = 74
+        const val THUMBNAIL_MAX_SOURCE_BYTES = 16L * 1024L * 1024L
+        const val IMAGE_DECODE_CONCURRENCY = 2
+        const val GZIP_MIN_BYTES = 512
+        val COMPRESSED_EXTENSIONS =
+            listOf(
+                ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".avif",
+                ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".3gp",
+                ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".zip", ".7z", ".rar",
+                ".gz", ".xz", ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".apk",
+            )
         const val THUMBNAIL_CACHE_ENTRIES = 96
         const val THUMBNAIL_CACHE_MAX_ENTRY_BYTES = 256 * 1024
         const val THUMBNAIL_CACHE_TTL_MS = 10L * 60L * 1_000L

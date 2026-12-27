@@ -50,6 +50,17 @@ android {
         }
     }
 
+    // One APK per ABI: cloudflared nearly doubles the download for phones that only use one
+    // architecture. The in-app updater picks the APK that matches the device.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     signingConfigs {
         if (releaseSigningReady) {
             create("release") {
@@ -124,6 +135,7 @@ dependencies {
     implementation(project(":tunnel"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.activity.compose)

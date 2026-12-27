@@ -171,15 +171,26 @@ jobs:
 
       - name: Verify release signature
         run: |
+          set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           [ -x "$APKSIGNER" ] || APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          count=0
+          for apk in $(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | sort); do
+            echo "Verifying ${apk}"
+            "$APKSIGNER" verify --print-certs "${apk}"
+            count=$((count + 1))
+          done
+          [ "${count}" -eq 2 ] || { echo "Expected 2 ABI split APKs, found ${count}" >&2; exit 1; }
         shell: bash
 
       - name: Verify APK contains cloudflared
         run: |
-          set -o pipefail
-          unzip -l app/build/outputs/apk/release/app-release.apk | grep libcloudflared
+          set -euo pipefail
+          arm64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1)
+          x86_64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*x86_64*.apk' | head -n 1)
+          [ -n "${arm64_apk}" ] && [ -n "${x86_64_apk}" ]
+          unzip -l "${arm64_apk}" | grep -q 'lib/arm64-v8a/libcloudflared.so'
+          unzip -l "${x86_64_apk}" | grep -q 'lib/x86_64/libcloudflared.so'
         shell: bash
 
       # Each release would otherwise leave its APK/AAB in Actions storage forever. Drop artifacts
@@ -208,7 +219,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/app-release.apk "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}.apk"
+          arm64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1)
+          x86_64_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*x86_64*.apk' | head -n 1)
+          [ -n "${arm64_apk}" ] && [ -n "${x86_64_apk}" ]
+          cp "${arm64_apk}" "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}-arm64-v8a.apk"
+          cp "${x86_64_apk}" "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}-x86_64.apk"
           cp app/build/outputs/bundle/release/app-release.aab "release-assets/PocketShare-${POCKETSHARE_VERSION_NAME}.aab"
           ls -lh release-assets
 

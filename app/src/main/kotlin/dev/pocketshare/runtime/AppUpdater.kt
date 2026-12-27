@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
@@ -164,7 +165,7 @@ class AppUpdater(
                 .removePrefix("V")
         if (version.isEmpty() || !isNewerVersion(version, currentVersionName())) return null
         val assets = json.optJSONArray("assets") ?: throw UpdateException(UpdateError.NO_APK)
-        var fallback: AvailableUpdate? = null
+        val candidates = mutableListOf<Pair<String, AvailableUpdate>>()
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
             val name = asset.optString("name")
@@ -176,10 +177,14 @@ class AppUpdater(
                     downloadUrl = url,
                     sizeBytes = asset.optLong("size"),
                 )
-            if (name.startsWith("PocketShare", ignoreCase = true)) return candidate
-            if (fallback == null) fallback = candidate
+            candidates += name to candidate
         }
-        return fallback ?: throw UpdateException(UpdateError.NO_APK)
+        // Split releases ship one APK per ABI. Install the one that matches this phone, never
+        // another architecture's build. Older universal releases still work as a fallback.
+        val chosen =
+            selectApkAsset(candidates.map { it.first }, Build.SUPPORTED_ABIS.toList())
+                ?: throw UpdateException(UpdateError.NO_APK)
+        return candidates.first { it.first == chosen }.second
     }
 
     private suspend fun download(
@@ -298,7 +303,9 @@ class AppUpdater(
 
     private fun updateFileName(versionName: String): String {
         val safe = versionName.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
-        return "PocketShare-${safe.ifEmpty { "update" }}.apk"
+        val abi = Build.SUPPORTED_ABIS.firstOrNull { abi -> abi.startsWith("arm64") || abi == "x86_64" }
+        val suffix = abi?.filter { it.isLetterOrDigit() || it == '-' || it == '_' }?.let { "-$it" }.orEmpty()
+        return "PocketShare-${safe.ifEmpty { "update" }}$suffix.apk"
     }
 
     private companion object {
@@ -314,6 +321,31 @@ class AppUpdater(
         val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
 }
+
+/** Picks the APK asset name that matches the device ABI, or the universal APK when present. */
+internal fun selectApkAsset(
+    names: List<String>,
+    supportedAbis: List<String>,
+): String? {
+    val apks = names.filter { it.endsWith(".apk", ignoreCase = true) }
+    val deviceTags =
+        supportedAbis
+            .mapNotNull { abi ->
+                when {
+                    abi.startsWith("arm64", ignoreCase = true) -> "arm64-v8a"
+                    abi.equals("x86_64", ignoreCase = true) -> "x86_64"
+                    abi.startsWith("armeabi", ignoreCase = true) -> "armeabi-v7a"
+                    else -> null
+                }
+            }.distinct()
+    val tagged = apks.filter { name -> ABI_TAGS.any { name.contains(it, ignoreCase = true) } }
+    val universal = apks.filter { name -> ABI_TAGS.none { name.contains(it, ignoreCase = true) } }
+    return tagged.firstOrNull { name -> deviceTags.any { name.contains(it, ignoreCase = true) } }
+        ?: universal.firstOrNull { it.startsWith("PocketShare", ignoreCase = true) }
+        ?: universal.firstOrNull()
+}
+
+private val ABI_TAGS = listOf("arm64-v8a", "x86_64", "armeabi-v7a")
 
 private fun isTrustedUrl(url: String): Boolean {
     val parsed = runCatching { URL(url) }.getOrNull() ?: return false

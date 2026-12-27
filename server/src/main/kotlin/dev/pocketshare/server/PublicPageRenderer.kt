@@ -61,6 +61,7 @@ class PublicPageRenderer {
         val previewPrev: String,
         val previewNext: String,
         val previewTooLarge: String,
+        val page: String,
     )
 
     private fun copyFor(language: Language): Copy =
@@ -109,6 +110,7 @@ class PublicPageRenderer {
                     previewPrev = "Sebelumnya",
                     previewNext = "Berikutnya",
                     previewTooLarge = "File terlalu besar untuk ditampilkan.",
+                    page = "Halaman",
                 )
 
             Language.ENGLISH ->
@@ -155,6 +157,7 @@ class PublicPageRenderer {
                     previewPrev = "Previous",
                     previewNext = "Next",
                     previewTooLarge = "This file is too large to display.",
+                    page = "Page",
                 )
         }
 
@@ -178,10 +181,21 @@ class PublicPageRenderer {
         share: ShareRecord,
         entries: List<SharedEntry>,
         language: Language,
+        page: Int = 1,
         thumbnailToken: (String) -> String? = { null },
     ): String {
         val copy = copyFor(language)
         val token = FileNames.encodePathSegment(share.token)
+        // Large folders are split into pages so the receiving phone never renders thousands of
+        // rows at once. Paging only affects the HTML list; the share metadata still counts all.
+        val totalPages = ((entries.size + SHARE_PAGE_SIZE - 1) / SHARE_PAGE_SIZE).coerceAtLeast(1)
+        val currentPage = page.coerceIn(1, totalPages)
+        val pageEntries =
+            if (totalPages > 1) {
+                entries.drop((currentPage - 1) * SHARE_PAGE_SIZE).take(SHARE_PAGE_SIZE)
+            } else {
+                entries
+            }
         val totalSize =
             if (entries.all { it.sizeBytes != null }) {
                 entries.sumOf { it.sizeBytes ?: 0L }
@@ -236,7 +250,7 @@ class PublicPageRenderer {
             if (entries.size > 1 || zipLink.isNotBlank()) {
                 """
                 <div class="toolbar" role="group">
-                  <span class="toolbar-count"><span id="selectedCount">${entries.size}</span> ${copy.selectedCount}</span>
+                  <span class="toolbar-count"><span id="selectedCount">${pageEntries.size}</span> ${copy.selectedCount}</span>
                   <button type="button" class="link-btn" id="selectAllBtn">${copy.selectAll}</button>
                   <button type="button" class="link-btn" id="selectNoneBtn">${copy.selectNone}</button>
                   <span class="spacer"></span>
@@ -250,9 +264,9 @@ class PublicPageRenderer {
 
         val fileItems =
             if (share.kind == ShareKind.FOLDER && entries.any { it.relativePath.contains('/') }) {
-                renderFolderTree(entries, copy, token, thumbnailToken)
+                renderFolderTree(pageEntries, entries, copy, token, thumbnailToken)
             } else {
-                entries.joinToString("\n") { entry ->
+                pageEntries.joinToString("\n") { entry ->
                     renderFileItem(
                         entry = entry,
                         displayPath = if (share.kind == ShareKind.FOLDER) entry.relativePath else entry.name,
@@ -264,8 +278,10 @@ class PublicPageRenderer {
                 }
             }
 
+        val pager = renderPager(token, currentPage, totalPages, copy)
+
         // Previews open in a bounded dialog on this page; the plain links stay usable without JS.
-        val previewable = entries.any { mediaKindOf(it) != MediaKind.OTHER }
+        val previewable = pageEntries.any { mediaKindOf(it) != MediaKind.OTHER }
         val previewDialog =
             if (previewable) {
                 """
@@ -308,6 +324,7 @@ class PublicPageRenderer {
                   </div>
                 </header>
                 $toolbar
+                $pager
                 <ul class="files">
                   $fileItems
                 </ul>
@@ -513,19 +530,56 @@ class PublicPageRenderer {
      * own contents, so sharing "Photos" never mixes "Photos/2024/jan.jpg" into a single flat list.
      * Rows are plain <details> elements, which means the tree also works without JavaScript.
      */
+    private fun renderPager(
+        token: String,
+        page: Int,
+        totalPages: Int,
+        copy: Copy,
+    ): String {
+        if (totalPages <= 1) return ""
+        val prevIcon = icon("chevron-left")
+        val nextIcon = icon("chevron-right")
+        val prev =
+            if (page > 1) {
+                val href = "/s/$token?page=${page - 1}"
+                "<a class=\"button secondary small compact\" href=\"$href\" aria-label=\"${copy.previewPrev}\">" +
+                    "$prevIcon<span class=\"label\">${copy.previewPrev}</span></a>"
+            } else {
+                ""
+            }
+        val next =
+            if (page < totalPages) {
+                val href = "/s/$token?page=${page + 1}"
+                "<a class=\"button secondary small compact\" href=\"$href\" aria-label=\"${copy.previewNext}\">" +
+                    "<span class=\"label\">${copy.previewNext}</span>$nextIcon</a>"
+            } else {
+                ""
+            }
+        return """
+            <nav class="pager" aria-label="${copy.page} $page / $totalPages">
+              $prev
+              <span class="pager-info">${copy.page} $page / $totalPages</span>
+              $next
+            </nav>
+            """.trimIndent()
+    }
+
     private fun renderFolderTree(
-        entries: List<SharedEntry>,
+        pageEntries: List<SharedEntry>,
+        allEntries: List<SharedEntry>,
         copy: Copy,
         token: String,
         thumbnailToken: (String) -> String?,
     ): String {
-        val root = buildFolderTree(entries)
-        val selectable = entries.size > 1
+        val root = buildFolderTree(pageEntries)
+        val summaries = mutableMapOf<String, FolderSummary>()
+        collectFolderSummaries(buildFolderTree(allEntries), summaries)
+        val selectable = allEntries.size > 1
         return buildString {
             root.folders.values
                 .sortedBy { it.name.lowercase(Locale.ROOT) }
                 .forEach { child ->
-                    append(renderFolderNode(child, copy, token, thumbnailToken, selectable))
+                    append(renderFolderNode(child, summaries, copy, token, thumbnailToken, selectable))
                     append('\n')
                 }
             root.files
@@ -537,8 +591,25 @@ class PublicPageRenderer {
         }
     }
 
+    private data class FolderSummary(
+        val files: Int,
+        val bytes: Long,
+        val sizesKnown: Boolean,
+    )
+
+    private fun collectFolderSummaries(
+        node: FolderNode,
+        output: MutableMap<String, FolderSummary>,
+    ) {
+        node.folders.values.forEach { child ->
+            output[child.path] = FolderSummary(child.totalFiles, child.totalBytes, child.sizesKnown)
+            collectFolderSummaries(child, output)
+        }
+    }
+
     private class FolderNode(
         val name: String,
+        val path: String = "",
     ) {
         val folders = linkedMapOf<String, FolderNode>()
         val files = mutableListOf<SharedEntry>()
@@ -553,7 +624,11 @@ class PublicPageRenderer {
             val segments = entry.relativePath.split('/').filter { it.isNotBlank() }
             var node = root
             segments.dropLast(1).forEach { segment ->
-                node = node.folders.getOrPut(segment) { FolderNode(segment) }
+                node =
+                    node.folders.getOrPut(segment) {
+                        val path = if (node.path.isEmpty()) segment else "${node.path}/$segment"
+                        FolderNode(segment, path)
+                    }
             }
             node.files += entry
         }
@@ -578,19 +653,21 @@ class PublicPageRenderer {
 
     private fun renderFolderNode(
         node: FolderNode,
+        summaries: Map<String, FolderSummary>,
         copy: Copy,
         token: String,
         thumbnailToken: (String) -> String?,
         selectable: Boolean,
     ): String {
-        val summarySize = if (node.sizesKnown) formatBytes(node.totalBytes, copy.locale) else copy.sizeUnknown
-        val summaryText = "${node.totalFiles} ${copy.files} \u00b7 $summarySize"
+        val summary = summaries[node.path] ?: FolderSummary(node.totalFiles, node.totalBytes, node.sizesKnown)
+        val summarySize = if (summary.sizesKnown) formatBytes(summary.bytes, copy.locale) else copy.sizeUnknown
+        val summaryText = "${summary.files} ${copy.files} \u00b7 $summarySize"
         val children =
             buildString {
                 node.folders.values
                     .sortedBy { it.name.lowercase(Locale.ROOT) }
                     .forEach { child ->
-                        append(renderFolderNode(child, copy, token, thumbnailToken, selectable))
+                        append(renderFolderNode(child, summaries, copy, token, thumbnailToken, selectable))
                         append('\n')
                     }
                 node.files
@@ -948,6 +1025,14 @@ class PublicPageRenderer {
               cursor: pointer;
             }
             .link-btn:hover { background: var(--soft); }
+            .pager {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 10px;
+              margin: 10px 0 2px;
+            }
+            .pager-info { font-size: 11.5px; font-weight: 600; color: var(--muted); }
             .files { list-style: none; padding: 0; margin: 0; }
             .files.nested { padding-left: 18px; margin-left: 13px; border-left: 1px solid var(--line); }
             .folder { border-bottom: 1px solid var(--line); }
@@ -1508,6 +1593,10 @@ class PublicPageRenderer {
         </body>
         </html>
         """.trimIndent()
+
+    private companion object {
+        const val SHARE_PAGE_SIZE = 100
+    }
 
     private fun formatDate(
         epochMs: Long,

@@ -278,6 +278,47 @@ Catatan keputusan arsitektur dan keamanan, berurutan dari yang terbaru.
 - **Batas**: tidak ada pemeriksaan atau unduhan senyap di latar belakang; installer sistem tetap
   meminta konfirmasi. Tanpa token GitHub, kuota API publik 60 permintaan per jam per IP.
 
+## M18: Kuota, cache, dan hemat daya (1.1.11)
+
+- **Cache SAF mengikuti daftar file.** `SafShareContentSource` menyimpan sidik `share.files`;
+  setelah share diedit, listing lama tidak lagi dipakai sehingga file yang dikeluarkan langsung 404.
+- **Tiket unduhan per file.** Request pertama file membawa `ps_dl_<hash>` bertanda tangan (scope
+  `dl:shareId:entryId`). Request Range/resume berikutnya memakai tiket itu dan tidak menambah
+  hitungan, serta tetap sah ketika kuota sudah habis (status `EXHAUSTED`), asalkan share tidak
+  dicabut atau kedaluwarsa. ZIP tetap memakai satu slot per arsip.
+- **Pemutar dan frame PDF memakai tiket `ps_play`.** Membuka pemutar atau pratinjau PDF mencetak
+  satu unduhan; request `?raw=1` berikutnya memakai tiket yang sama sehingga video/audio/PDF tetap
+  bisa dibuka saat jatah tinggal satu. Share berstatus `REVOKED`/`EXPIRED` tetap 404 walau bertiket.
+- **Thumbnail antre di gate gambar.** Decode gambar dibatasi 2 bersamaan lewat `imageGate` dan
+  tidak lagi memakai slot unduhan, jadi folder foto tidak lagi menghasilkan 503. Sumber thumbnail
+  dibatasi 16 MB; JPEG didecode dengan RGB_565. Token thumbnail stabil dan responsnya
+  `Cache-Control: private, max-age=300` supaya browser memakai cache.
+- **Gambar transparan jadi WebP.** `AndroidImageTransformer` memakai WebP lossy untuk gambar
+  beralpha (fallback PNG), dan JPEG untuk lainnya.
+- **Gzip hanya untuk HTML.** `respondHtml` mengompresi halaman bila klien menerima gzip; file
+  unduhan, media, dan Range tidak pernah dikompresi.
+- **ZIP hemat CPU.** Entry foto/video/audio/dokumen kantor sudah terkompresi memakai level 0.
+- **PDF lewat URL same-origin.** Pratinjau PDF memakai iframe `?raw=1`, bukan `data:` URL,
+  karena Chrome Android menampilkan frame kosong untuk data URL.
+- **Cookie Secure hanya di HTTPS Cloudflare.** `Secure` ditambahkan bila request datang lewat
+  tunnel (`CF-Visitor`/`X-Forwarded-Proto` https); request LAN HTTP tidak mendapat `Secure`,
+  sehingga mode tunnel dengan akses LAN tetap bisa membuka share berpassword.
+- **Form unlock dibatasi saat dibaca.** Body dibaca maksimal `maxFormBytes + 1` byte walau klien
+  memakai chunked tanpa `Content-Length`.
+- **Diagnostics berhenti saat tidak terlihat.** Flow log, fakta, dan jam memakai
+  `WhileSubscribed(5 detik)` sehingga file log tidak lagi dibaca tiap detik setelah pindah tab.
+- **Latar belakang lebih tahan lama.** Service memperbarui wake lock tiap 12 jam (batas sistem
+  24 jam) dan memegang `WifiLock` selama sesi.
+- **Notifikasi error dipertahankan.** Kegagalan berbagi meninggalkan notifikasi yang bisa ditutup
+  berisi alasan error, bukan langsung dihapus.
+- **Halaman share berpaginasi.** Daftar lebih dari 100 item dibagi per halaman (`?page=N`);
+  ringkasan folder tetap menghitung seluruh listing.
+- **APK per ABI + updater ABI-aware.** Rilis memuat `PocketShare-<versi>-arm64-v8a.apk` dan
+  `-x86_64.apk`; updater memilih aset sesuai `Build.SUPPORTED_ABIS` dan menolak APK arsitektur
+  lain. AAB tetap universal.
+- **Pulse status di graphicsLayer.** Animasi titik status berjalan di layer, bukan recomposition
+  tiap frame. Splash animasi dihapus agar cold start lebih cepat; Baseline Profile kecil ditambahkan.
+
 ## Risiko tersisa yang harus diverifikasi di perangkat nyata
 
 1. **DNS cloudflared cepat di jaringan seluler** — dokumentasikan hasil field test.

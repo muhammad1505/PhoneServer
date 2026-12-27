@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -54,13 +55,16 @@ class SharingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var stateJob: Job? = null
+    private var wakeLockRenewJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var activeSeen = false
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         acquireWakeLock()
+        acquireWifiLock()
         ensureForeground(runtime.state.value)
         stateJob =
             scope.launch {
@@ -107,15 +111,29 @@ class SharingService : Service() {
         stateJob?.cancel()
         scope.cancel()
         releaseWakeLock()
+        releaseWifiLock()
         super.onDestroy()
     }
 
     private fun onStateChanged(state: SharingState) {
         if (state.isSharing) activeSeen = true
-        updateNotification(state)
-        if (activeSeen && (state.phase == SharingPhase.STOPPED || state.phase == SharingPhase.ERROR)) {
-            stopForegroundCompat()
-            stopSelf()
+        if (!activeSeen) return
+        when (state.phase) {
+            SharingPhase.ERROR -> {
+                // Keep a dismissible notification with the failure reason so the user notices
+                // that sharing stopped. Deleting it right away made failures invisible.
+                ensureForeground(state)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+                stopSelf()
+            }
+
+            SharingPhase.STOPPED -> {
+                updateNotification(state)
+                stopForegroundCompat()
+                stopSelf()
+            }
+
+            else -> updateNotification(state)
         }
     }
 
@@ -174,29 +192,39 @@ class SharingService : Service() {
                     state.tunnelStatus is TunnelStatus.Degraded ||
                         state.reachability == Reachability.UNREACHABLE
                 )
+        val failed = state.phase == SharingPhase.ERROR
         val title =
             when {
                 degraded -> getString(R.string.home_status_degraded_title)
                 state.phase == SharingPhase.RUNNING -> getString(R.string.notification_running_title)
-                state.phase == SharingPhase.ERROR -> getString(R.string.home_status_error_title)
+                failed -> getString(R.string.home_status_error_title)
                 else -> getString(R.string.notification_starting_title)
             }
-        val body = state.publicUrl ?: getString(R.string.notification_running_body)
+        val body =
+            when {
+                failed -> state.error?.takeIf { it.isNotBlank() } ?: getString(R.string.notification_running_body)
+                else -> state.publicUrl ?: getString(R.string.notification_running_body)
+            }
 
-        return NotificationCompat
-            .Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(openApp)
-            .setOngoing(state.phase != SharingPhase.ERROR)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, getString(R.string.notification_stop), stop)
-            .addAction(0, getString(R.string.notification_copy), copy)
-            .build()
+        val builder =
+            NotificationCompat
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(openApp)
+                .setOngoing(!failed)
+                .setAutoCancel(failed)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setPriority(if (failed) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_LOW)
+        if (!failed) {
+            builder
+                .addAction(0, getString(R.string.notification_stop), stop)
+                .addAction(0, getString(R.string.notification_copy), copy)
+        }
+        return builder.build()
     }
 
     private fun copyShareLink() {
@@ -236,22 +264,61 @@ class SharingService : Service() {
 
     private fun acquireWakeLock() {
         val manager = getSystemService(PowerManager::class.java)
-        wakeLock =
+        val lock =
             manager
                 .newWakeLock(
                     PowerManager.PARTIAL_WAKE_LOCK,
                     "PocketShare::sharing",
-                ).apply {
-                    setReferenceCounted(false)
-                    acquire(WAKE_LOCK_TIMEOUT_MILLIS)
+                ).apply { setReferenceCounted(false) }
+        wakeLock = lock
+        renewWakeLock(lock)
+        // Android caps a single wake lock request at 24 hours. Renew well before that so a
+        // session that spans days keeps the CPU awake instead of silently letting it sleep.
+        wakeLockRenewJob?.cancel()
+        wakeLockRenewJob =
+            scope.launch {
+                while (isActive) {
+                    delay(WAKE_LOCK_RENEW_INTERVAL_MILLIS)
+                    if (wakeLock === lock) renewWakeLock(lock)
                 }
+            }
+    }
+
+    private fun renewWakeLock(lock: PowerManager.WakeLock) {
+        runCatching {
+            if (lock.isHeld) lock.release()
+            lock.acquire(WAKE_LOCK_TIMEOUT_MILLIS)
+        }
     }
 
     private fun releaseWakeLock() {
+        wakeLockRenewJob?.cancel()
+        wakeLockRenewJob = null
         wakeLock?.let { lock ->
             runCatching { if (lock.isHeld) lock.release() }
         }
         wakeLock = null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        val manager = applicationContext.getSystemService(WifiManager::class.java) ?: return
+        runCatching {
+            manager
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "PocketShare::wifi")
+                .apply {
+                    setReferenceCounted(false)
+                    acquire()
+                    wifiLock = this
+                }
+        }
+    }
+
+    private fun releaseWifiLock() {
+        wifiLock?.let { lock ->
+            runCatching { if (lock.isHeld) lock.release() }
+        }
+        wifiLock = null
     }
 
     private fun stopForegroundCompat() {
@@ -270,6 +337,7 @@ class SharingService : Service() {
         private const val REQUEST_STOP = 2
         private const val REQUEST_COPY = 3
         private const val WAKE_LOCK_TIMEOUT_MILLIS = 24L * 60L * 60L * 1_000L
+        private const val WAKE_LOCK_RENEW_INTERVAL_MILLIS = 12L * 60L * 60L * 1_000L
 
         fun start(context: Context) = send(context, ACTION_START)
 

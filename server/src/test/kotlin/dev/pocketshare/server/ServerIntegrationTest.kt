@@ -195,6 +195,39 @@ class ServerIntegrationTest {
         }
 
     @Test
+    fun `range requests reuse the download ticket after the last slot`() =
+        testApplication {
+            val token = tokenGenerator.generate()
+            val store = FakeShareStore(listOf(testRecord(token, maxDownloads = 1)))
+            val content = source("file" to "0123456789".toByteArray())
+            install(this, deps(store, content))
+
+            val first = client.get("/s/$token/download/file") { header(HttpHeaders.Range, "bytes=0-3") }
+            assertEquals(HttpStatusCode.PartialContent, first.status)
+            assertEquals("0123", first.bodyAsText())
+            assertEquals(1, store.record(token)?.downloadCount)
+            val ticket =
+                first.headers
+                    .getAll(HttpHeaders.SetCookie)
+                    .orEmpty()
+                    .first { it.startsWith("ps_dl_") }
+                    .substringBefore(';')
+
+            val second =
+                client.get("/s/$token/download/file") {
+                    header(HttpHeaders.Cookie, ticket)
+                    header(HttpHeaders.Range, "bytes=4-9")
+                }
+            assertEquals(HttpStatusCode.PartialContent, second.status)
+            assertEquals("456789", second.bodyAsText())
+            assertEquals(1, store.record(token)?.downloadCount)
+
+            // Another client without the ticket cannot use the exhausted share.
+            val stranger = client.get("/s/$token/download/file")
+            assertEquals(HttpStatusCode.NotFound, stranger.status)
+        }
+
+    @Test
     fun `full and single range downloads work and are counted`() =
         testApplication {
             val token = tokenGenerator.generate()
@@ -610,6 +643,70 @@ class ServerIntegrationTest {
         }
 
     @Test
+    fun `share pages are gzipped while downloads keep their bytes`() =
+        testApplication {
+            val token = tokenGenerator.generate()
+            val store = FakeShareStore(listOf(testRecord(token)))
+            val content = source("file" to "hello world".toByteArray(), names = mapOf("file" to "hello.txt"))
+            install(this, deps(store, content))
+
+            val page = client.get("/s/$token") { header(HttpHeaders.AcceptEncoding, "gzip") }
+            assertEquals(HttpStatusCode.OK, page.status)
+            assertEquals("gzip", page.headers[HttpHeaders.ContentEncoding])
+            val html =
+                java.util.zip.GZIPInputStream(page.bodyAsBytes().inputStream())
+                    .bufferedReader()
+                    .readText()
+            assertTrue(html.contains("hello.txt"))
+
+            val download =
+                client.get("/s/$token/download/file") {
+                    header(HttpHeaders.AcceptEncoding, "gzip")
+                }
+            assertEquals(HttpStatusCode.OK, download.status)
+            assertEquals(null, download.headers[HttpHeaders.ContentEncoding])
+            assertEquals("hello world", download.bodyAsText())
+        }
+
+    @Test
+    fun `session cookie is secure only on https tunnel requests`() =
+        testApplication {
+            val token = tokenGenerator.generate()
+            val hash = hasher.hash("correct horse")
+            val store =
+                FakeShareStore(
+                    listOf(
+                        testRecord(
+                            token,
+                            passwordHash = hash.hashBase64,
+                            passwordSalt = hash.saltBase64,
+                            passwordIterations = hash.iterations,
+                        ),
+                    ),
+                )
+            val content = source("file" to "secret".toByteArray())
+            install(this, deps(store, content, config = ServerConfig(secureCookies = true)))
+
+            val lan =
+                client.post("/s/$token/unlock") {
+                    header(HttpHeaders.ContentType, "application/x-www-form-urlencoded")
+                    setBody("password=correct+horse")
+                }
+            val lanCookie = lan.headers.getAll(HttpHeaders.SetCookie).orEmpty().first { it.startsWith("ps_session=") }
+            assertFalse(lanCookie.contains("Secure"))
+
+            val tunnel =
+                client.post("/s/$token/unlock") {
+                    header(HttpHeaders.ContentType, "application/x-www-form-urlencoded")
+                    header("CF-Visitor", "{\"scheme\":\"https\"}")
+                    setBody("password=correct+horse")
+                }
+            val tunnelCookie =
+                tunnel.headers.getAll(HttpHeaders.SetCookie).orEmpty().first { it.startsWith("ps_session=") }
+            assertTrue(tunnelCookie.contains("; Secure"))
+        }
+
+    @Test
     fun `unsafe preview types fall back to a download`() =
         testApplication {
             val token = tokenGenerator.generate()
@@ -692,6 +789,48 @@ class ServerIntegrationTest {
                     .orEmpty()
                     .any { it.startsWith("ps_play=") },
             )
+        }
+
+    @Test
+    fun `media playback works when the viewing used the last download slot`() =
+        testApplication {
+            val token = tokenGenerator.generate()
+            val store = FakeShareStore(listOf(testRecord(token, maxDownloads = 1)))
+            val clip = "0123456789".toByteArray()
+            val content =
+                FakeContentSource(
+                    entries = listOf(SharedEntry("clip", "clip.mp4", "clip.mp4", clip.size.toLong(), "video/mp4")),
+                    data = mapOf("clip" to clip),
+                )
+            install(this, deps(store, content))
+
+            val shell = client.get("/s/$token/preview/clip")
+            assertEquals(HttpStatusCode.OK, shell.status)
+            assertEquals(1, store.record(token)?.downloadCount)
+            val ticket =
+                shell.headers
+                    .getAll(HttpHeaders.SetCookie)
+                    .orEmpty()
+                    .first { it.startsWith("ps_play=") }
+                    .substringBefore(';')
+
+            val asset = client.get("/s/$token/preview/clip?raw=1") { header(HttpHeaders.Cookie, ticket) }
+            assertEquals(HttpStatusCode.OK, asset.status)
+            assertArrayEquals(clip, asset.bodyAsBytes())
+            assertEquals(1, store.record(token)?.downloadCount)
+
+            val ranged =
+                client.get("/s/$token/preview/clip?raw=1") {
+                    header(HttpHeaders.Cookie, ticket)
+                    header(HttpHeaders.Range, "bytes=2-5")
+                }
+            assertEquals(HttpStatusCode.PartialContent, ranged.status)
+            assertEquals("2345", ranged.bodyAsText())
+            assertEquals(1, store.record(token)?.downloadCount)
+
+            // A fresh viewer without the ticket is denied once the quota is spent.
+            assertEquals(HttpStatusCode.NotFound, client.get("/s/$token/preview/clip").status)
+            assertEquals(HttpStatusCode.NotFound, client.get("/s/$token/preview/clip?raw=1").status)
         }
 
     @Test
@@ -785,7 +924,21 @@ class ServerIntegrationTest {
                 client.get("/s/$token/preview/pdf?embed=1") { header(HttpHeaders.AcceptLanguage, "en") }
             assertEquals(HttpStatusCode.OK, preview.status)
             val body = preview.bodyAsText()
-            assertTrue(body.contains("<iframe class=\"doc-frame\" src=\"data:application/pdf;base64,"))
+            assertTrue(body.contains("<iframe class=\"doc-frame\" src=\"/s/$token/preview/pdf?raw=1\"></iframe>"))
+            assertEquals(1, store.record(token)?.downloadCount)
+
+            // The frame request reuses the playback ticket and streams the PDF inline.
+            val ticket =
+                preview.headers
+                    .getAll(HttpHeaders.SetCookie)
+                    .orEmpty()
+                    .first { it.startsWith("ps_play=") }
+                    .substringBefore(';')
+            val raw =
+                client.get("/s/$token/preview/pdf?raw=1") { header(HttpHeaders.Cookie, ticket) }
+            assertEquals(HttpStatusCode.OK, raw.status)
+            assertTrue(raw.headers[HttpHeaders.ContentType].orEmpty().startsWith("application/pdf"))
+            assertFalse(raw.headers[HttpHeaders.ContentDisposition].orEmpty().contains("attachment"))
             assertEquals(1, store.record(token)?.downloadCount)
         }
 
@@ -808,10 +961,15 @@ class ServerIntegrationTest {
                 Regex("src=\"(/s/[^\"]*/preview/img\\?thumb=[^\"]*)\"")
                     .find(page)!!
                     .groupValues[1]
+            // The thumbnail URL is stable between page loads so the browser can cache it.
+            val secondPage = client.get("/s/$token").bodyAsText()
+            assertEquals(thumbPath, Regex("src=\"(/s/[^\"]*/preview/img\\?thumb=[^\"]*)\"").find(secondPage)!!.groupValues[1])
             val thumb = client.get(thumbPath)
             assertEquals(HttpStatusCode.OK, thumb.status)
             assertEquals("image/jpeg", thumb.headers[HttpHeaders.ContentType])
             assertEquals("<320:74>", thumb.bodyAsText())
+            assertEquals("private, max-age=300", thumb.headers[HttpHeaders.CacheControl])
+            assertEquals("no-store", client.get("/s/$token").headers[HttpHeaders.CacheControl])
             assertEquals(0, store.record(token)?.downloadCount)
 
             val preview = client.get("/s/$token/preview/img")

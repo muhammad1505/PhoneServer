@@ -23,7 +23,7 @@ Named tunnel memberi alamat tetap, misalnya `https://files.example.com`.
 
 1. Daftar di [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) dan buat tunnel.
 2. Simpan **token tunnel** dari dashboard.
-3. Tambahkan ingress origin `http://<alamat-HP-anda>:<port>` (lihat Diagnostics untuk port lokal).
+3. Tambahkan ingress origin `http://localhost:<port>` (lihat Diagnostics untuk port lokal); `cloudflared` berjalan di HP yang sama dengan server lokal.
 4. Di PocketShare → **Pengaturan → Named tunnel**, tempel token dan hostname, lalu simpan. Port lokal harus tetap dan cocok dengan origin.
 
 Quick tunnel (mode default) tidak butuh setup apa pun dan cocok untuk pengujian.
@@ -72,13 +72,13 @@ export POCKETSHARE_KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-`versionCode` dan `versionName` otomatis dari variabel `POCKETSHARE_VERSION_CODE` dan `POCKETSHARE_VERSION_NAME`; tanpa keduanya digunakan `10107` dan `1.1.7`.
+`versionCode` dan `versionName` otomatis dari variabel `POCKETSHARE_VERSION_CODE` dan `POCKETSHARE_VERSION_NAME`; tanpa keduanya digunakan `10110` dan `1.1.10`. Rilis APK dipisah per ABI (`arm64-v8a` dan `x86_64`); pembaruan di aplikasi memilih APK yang cocok dengan HP.
 
 ## Keamanan
 
 - Hanya rute `/s/{token}` yang dilayani; semua rute lain merespons halaman 404 yang identik (tidak ada enumerasi token).
 - Token 32-byte base64url, perbandingan konstan-waktu. Hash password PBKDF2-HMAC-SHA256 dengan salt per share dan iterasi tinggi.
-- Cookie sesi pendek, HttpOnly, Secure, SameSite=Lax. Header CSP ketat, `X-Content-Type-Options`, `Referrer-Policy`, dan `X-Robots-Tag`.
+- Cookie sesi pendek, HttpOnly, SameSite=Lax, dan Secure hanya saat request lewat HTTPS Cloudflare. Header CSP ketat, `X-Content-Type-Options`, `Referrer-Policy`, dan `X-Robots-Tag`.
 - Rate limiting per klien, batas header, batas koneksi bersamaan, dan gate unduhan.
 - Token, password, dan token Cloudflare tidak pernah masuk log; log hanya merahasiakan (redacted), lokal, dan bisa dihapus.
 - Akses file via Storage Access Framework (SAF); hanya URI dokumen yang dipilih yang dipersistensikan, tidak pernah path mentah.

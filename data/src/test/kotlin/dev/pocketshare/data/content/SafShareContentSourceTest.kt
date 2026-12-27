@@ -112,12 +112,48 @@ class SafShareContentSourceTest {
         }
 
     @Test
+    fun `file removed from share is no longer openable from the cached listing`() =
+        runBlocking {
+            provider.addDocument(DocumentEntry("a", "a.txt", "text/plain", sizeBytes = 3L, content = "abc"))
+            provider.addDocument(DocumentEntry("b", "b.txt", "text/plain", sizeBytes = 1L, content = "b"))
+            val first = filesShare("a", "b")
+            val entries = source.list(first)
+            assertEquals(listOf("a.txt", "b.txt"), entries.map { it.name })
+            val removed = entries.first { it.name == "b.txt" }
+
+            val edited = first.copy(files = listOf(first.files.first()))
+            assertNull(source.find(edited, removed.id))
+            assertNull(source.open(edited, removed.id))
+            assertEquals(listOf("a.txt"), source.list(edited).map { it.name })
+        }
+
+    @Test
     fun `open returns null for an unknown entry id`() =
         runBlocking {
             assertNull(source.open(folderShare(), "not-a-real-entry"))
         }
 
     private fun folderShare(): ShareRecord = share(ShareKind.FOLDER, DocumentsContract.buildTreeDocumentUri(AUTHORITY, ROOT_ID))
+
+    private fun filesShare(vararg documentIds: String): ShareRecord =
+        ShareRecord(
+            id = 1L,
+            token = "token",
+            kind = ShareKind.FILES,
+            displayName = "shared",
+            files =
+                documentIds.map { id ->
+                    ShareFileRef(DocumentsContract.buildDocumentUri(AUTHORITY, id).toString(), "$id.txt")
+                },
+            createdAtEpochMs = 0L,
+            expiresAtEpochMs = null,
+            passwordHash = null,
+            passwordSalt = null,
+            passwordIterations = 0,
+            maxDownloads = null,
+            downloadCount = 0,
+            revokedAtEpochMs = null,
+        )
 
     private fun share(
         kind: ShareKind,

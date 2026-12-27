@@ -1,5 +1,6 @@
 package dev.pocketshare.core.security
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,6 +67,19 @@ class SessionTokenSignerTest {
         assertTrue(signer.isValidScoped(ticket, "play:42:clip"))
         now += 60_001
         assertFalse(signer.isValidScoped(ticket, "play:42:clip"))
+    }
+
+    @Test
+    fun `stable scoped ticket is deterministic and never expires`() {
+        val first = signer.issueStableScoped("thumb:42:img")
+        val second = signer.issueStableScoped("thumb:42:img")
+        assertEquals(first, second)
+        assertTrue(signer.isValidStableScoped(first, "thumb:42:img"))
+        assertFalse(signer.isValidStableScoped(first, "thumb:42:other"))
+        assertFalse(signer.isValidStableScoped(signer.issueScoped("thumb:42:img"), "thumb:42:img"))
+        assertFalse(signer.isValidScoped(first, "thumb:42:img"))
+        now += 86_400_000
+        assertTrue(signer.isValidStableScoped(first, "thumb:42:img"))
     }
 
     @Test

@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -529,12 +530,14 @@ private fun HeroCard(
     val offline = state.isSharing && !online
 
     val transition = rememberInfiniteTransition(label = "heroStatus")
-    val pulse by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "heroStatusPulse",
-    )
+    val pulse =
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "heroStatusPulse",
+        )
+    val pulseAnimating = running || degraded || reconnecting != null
 
     val statusColor =
         when {
@@ -642,12 +645,12 @@ private fun HeroCard(
                         modifier =
                             Modifier
                                 .size(7.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    statusColor.copy(
-                                        alpha = if (running || degraded || reconnecting != null) pulse else 1f,
-                                    ),
-                                ),
+                                // Reading the animation in graphicsLayer keeps the pulsing dot
+                                // out of composition, so the hero card no longer recomposes every frame.
+                                .graphicsLayer {
+                                    alpha = if (pulseAnimating) pulse.value else 1f
+                                }.clip(CircleShape)
+                                .background(statusColor),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(

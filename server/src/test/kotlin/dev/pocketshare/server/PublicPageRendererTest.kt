@@ -83,6 +83,26 @@ class PublicPageRendererTest {
     }
 
     @Test
+    fun `large lists are paginated`() {
+        val entries =
+            (1..150).map { index ->
+                entry("id$index", "file$index.txt", "text/plain", "file$index.txt")
+            }
+        val share = folderShare().copy(kind = ShareKind.FILES)
+
+        val first = renderer.renderShare(share, entries, PublicPageRenderer.Language.ENGLISH, page = 1)
+        val second = renderer.renderShare(share, entries, PublicPageRenderer.Language.ENGLISH, page = 2)
+
+        assertTrue(first.contains("Page 1 / 2"))
+        assertTrue(first.contains("file1.txt"))
+        assertFalse(first.contains("file101.txt"))
+        assertTrue(second.contains("Page 2 / 2"))
+        assertTrue(second.contains("file101.txt"))
+        assertTrue(second.contains("file150.txt"))
+        assertFalse(second.contains("file10.txt"))
+    }
+
+    @Test
     fun `folder names are escaped`() {
         val entries = listOf(entry("x", "a.txt", "text/plain", "B<b>/a.txt"))
 
